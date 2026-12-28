@@ -6,7 +6,8 @@ include 'db_conn.php';
 
 if (!isset($_SESSION['uid'])) { header("Location: login.php"); exit; }
 $uid = (int)$_SESSION['uid'];
-$is_admin = isset($_SESSION['admin']) ? (int)$_SESSION['admin'] : 0;
+$is_admin = (int)($conn->query("SELECT is_admin FROM users WHERE id=$uid")->fetch_assoc()['is_admin'] ?? 0);
+$_SESSION['admin'] = $is_admin;
 if ($is_admin != 1) die("<script>alert('시스템 관리자 권한이 없습니다.'); history.back();</script>");
 require_once 'groupware_shell.php';
 require_once 'smw_extensions.php';
@@ -27,6 +28,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($action === 'delete_user') {
         $tid = (int)$_POST['target_uid'];
         if($tid === $uid) die(json_encode(['success'=>false, 'msg'=>'본인은 삭제 불가']));
+        $assigned = $conn->query("SELECT 1 FROM approval_templates WHERE $tid IN (step1_id,step2_id,step3_id)
+            UNION ALL SELECT 1 FROM e_approvals WHERE approver_id=$tid
+            UNION ALL SELECT 1 FROM e_documents WHERE author_id=$tid LIMIT 1");
+        if ($assigned->num_rows) die(json_encode(['success'=>false,'msg'=>'결재선 또는 결재 문서에 연결된 계정입니다. 기록 보존을 위해 삭제할 수 없습니다.']));
         $conn->query("DELETE FROM users WHERE id = $tid");
         smw_audit_log($conn, 'user.delete', 'user', $tid, '관리자가 사용자 계정을 삭제했습니다.');
         echo json_encode(['success'=>true, 'msg'=>'삭제되었습니다.']); exit;
@@ -72,7 +77,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         echo json_encode(['success'=>true, 'msg'=>'해제 완료']); exit;
     }
     if ($action === 'add_template') {
-        $name = $conn->real_escape_string($_POST['name']);
+        $steps = array_map('intval', [$_POST['step1'] ?? 0, $_POST['step2'] ?? 0, $_POST['step3'] ?? 0]);
+        $ids = array_filter($steps);
+        if (trim($_POST['name'] ?? '') === '' || !$steps[0] || (!$steps[1] && $steps[2]) ||
+            count($ids) !== count(array_unique($ids)) ||
+            $conn->query("SELECT id FROM users WHERE id IN (" . implode(',', $ids) . ")")->num_rows !== count($ids)) {
+            die(json_encode(['success'=>false,'msg'=>'결재선 이름과 서로 다른 결재자를 1차부터 순서대로 선택하세요.']));
+        }
+        $name = $conn->real_escape_string(trim($_POST['name']));
         $s1 = !empty($_POST['step1']) ? (int)$_POST['step1'] : "NULL";
         $s2 = !empty($_POST['step2']) ? (int)$_POST['step2'] : "NULL";
         $s3 = !empty($_POST['step3']) ? (int)$_POST['step3'] : "NULL";
@@ -82,14 +94,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
     if ($action === 'del_template') {
         $tid = (int)$_POST['template_id'];
-        $conn->query("DELETE FROM approval_templates WHERE id=$tid");
+        $conn->query("DELETE FROM approval_templates WHERE id=$tid
+            AND NOT EXISTS (SELECT 1 FROM approval_forms WHERE template_id=$tid)");
+        if ($conn->affected_rows !== 1) die(json_encode(['success'=>false,'msg'=>'연결된 결재 양식의 기본 결재선을 먼저 변경하거나 삭제 여부를 확인하세요.']));
         smw_audit_log($conn, 'approval_template.delete', 'approval_template', $tid, '관리자가 결재선 템플릿을 삭제했습니다.');
         echo json_encode(['success'=>true, 'msg'=>'삭제 완료']); exit;
     }
     if ($action === 'save_global_settings') {
         $timeout = (int)$_POST['approval_timeout'];
         $conn->query("UPDATE site_settings SET setting_value='$timeout' WHERE setting_key='approval_timeout'");
-        smw_audit_log($conn, 'settings.update', 'site_settings', null, '관리자가 결재 대기 만료 기간을 변경했습니다.');
+        smw_audit_log($conn, 'settings.update', 'site_settings', null, '관리자가 결재 기한 초과 시 자동 반려을 변경했습니다.');
         echo json_encode(['success'=>true, 'msg'=>'설정이 저장되었습니다.']); exit;
     }
     if ($action === 'save_portal_settings') {
@@ -174,13 +188,20 @@ $bareun_configured = $api_settings['bareun_api_key'] !== '';
 $gemini_configured = $api_settings['gemini_api_key'] !== '';
 $portal_settings = smw_site_settings($conn);
 $portal_identity = smw_portal_identity($conn);
+$setup_counts = $conn->query("SELECT
+    (SELECT COUNT(*) FROM departments WHERE is_active=1) AS departments,
+    (SELECT COUNT(*) FROM users u WHERE NOT EXISTS (
+        SELECT 1 FROM user_org_assignments m JOIN companies c ON c.id=m.company_id AND c.is_active=1 WHERE m.user_id=u.id
+    )) AS missing,
+    (SELECT COUNT(*) FROM approval_forms WHERE is_active=1) AS forms")->fetch_assoc();
 $active_company_count = (int)($conn->query("SELECT COUNT(*) AS total FROM companies WHERE is_active=1")->fetch_assoc()['total'] ?? 0);
 ?>
 <!DOCTYPE html>
 <html lang="ko">
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>시스템 관리 - <?= smw_h($portal_identity['name']) ?></title>
-    <script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="assets/groupware-shell.css?v=2">
+    <script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+    <link rel="stylesheet" href="assets/admin-setup.css">
     <style>
         body { font-family: Pretendard, 'Noto Sans KR', 'Malgun Gothic', sans-serif; }
         .admin-tabs { scrollbar-width: none; }
@@ -206,7 +227,7 @@ $active_company_count = (int)($conn->query("SELECT COUNT(*) AS total FROM compan
             button.setAttribute('aria-selected', 'true');
             history.replaceState(null, '', '#' + tabId);
         }
-        document.addEventListener('DOMContentLoaded', () => { const requested = location.hash.slice(1); if (requested && document.getElementById(requested)) switchTab(requested); });
+        document.addEventListener('DOMContentLoaded', () => { const requested = location.hash.slice(1); if (document.getElementById('btn-' + requested)) switchTab(requested); });
     </script>
 </head>
 <body class="gw-body min-h-screen pb-10">
@@ -214,8 +235,21 @@ $active_company_count = (int)($conn->query("SELECT COUNT(*) AS total FROM compan
     <main class="admin-main max-w-7xl mx-auto px-4 py-8">
         <div class="mb-6">
             <h1 class="text-2xl font-black text-slate-900">시스템 관리</h1>
-            <p class="mt-1 text-sm text-slate-500">포털 표시, 보고 기준, 계정, 결재와 외부 연결을 한 곳에서 관리합니다.</p>
+            <p class="mt-1 text-sm text-slate-500">처음 등록하는 사업자는 직원·결재선·양식을 한 화면에서 설정할 수 있습니다.</p>
+            <a href="business_setup.php" class="business-link">새 사업자 빠른 등록 →</a>
         </div>
+        <nav class="setup-links" aria-label="사업자별 설정 순서">
+            <?php foreach ([
+                ['organization_admin.php?tab=companies','사업자 등록',$active_company_count . '곳'],
+                ['organization_admin.php?tab=departments','사업부 설정',$setup_counts['departments'] . '개'],
+                ['organization_admin.php?tab=people','직원 소속','미배정 ' . $setup_counts['missing'] . '명'],
+                ['organization_admin.php?tab=approvals','결재선 지정',count($templates) . '개'],
+                ['form_admin.php','결재 양식','사용 중 ' . $setup_counts['forms'] . '개'],
+                ['schedule.php','일정 관리','공개 범위 선택'],
+            ] as $i => [$link,$label,$summary]): ?>
+                <a href="<?= $link ?>"><strong><?= $i+1 ?>. <?= $label ?></strong><span><?= smw_h($summary) ?></span></a>
+            <?php endforeach; ?>
+        </nav>
         <div class="text-sm font-medium text-center text-gray-500 border-b border-gray-200 mb-6">
             <ul class="admin-tabs flex flex-wrap -mb-px" role="tablist" aria-label="시스템 관리 항목">
                 <li class="mr-2"><button id="btn-tab-portal" role="tab" aria-selected="true" aria-controls="tab-portal" onclick="switchTab('tab-portal')" class="tab-btn inline-block p-4 border-b-2 border-blue-600 text-blue-600">그룹웨어 설정</button></li>
@@ -319,11 +353,11 @@ $active_company_count = (int)($conn->query("SELECT COUNT(*) AS total FROM compan
 
         <div id="tab-templates" class="tab-content hidden space-y-6" role="tabpanel" aria-labelledby="btn-tab-templates">
             <div class="bg-amber-50 border border-amber-200 p-6 rounded-xl shadow-sm">
-                <form onsubmit="submitGlobalSettings(event)" class="flex items-end gap-4"><input type="hidden" name="action" value="save_global_settings"><div class="flex-1"><label class="block text-sm font-bold mb-1">결재 대기 만료 기간</label><select name="approval_timeout" class="w-full border p-2 rounded"><option value="0" <?= $timeout_val==0?'selected':'' ?>>사용 안 함</option><option value="1" <?= $timeout_val==1?'selected':'' ?>>1일 후</option><option value="2" <?= $timeout_val==2?'selected':'' ?>>2일 후</option><option value="7" <?= $timeout_val==7?'selected':'' ?>>7일 후</option></select></div><button type="submit" class="bg-amber-600 text-white font-bold px-6 py-2 rounded h-[42px]">저장</button></form>
+                <form onsubmit="submitGlobalSettings(event)" class="flex items-end gap-4"><input type="hidden" name="action" value="save_global_settings"><div class="flex-1"><label class="block text-sm font-bold mb-1">결재 기한 초과 시 자동 반려</label><select name="approval_timeout" class="w-full border p-2 rounded"><option value="0" <?= $timeout_val==0?'selected':'' ?>>사용 안 함</option><option value="1" <?= $timeout_val==1?'selected':'' ?>>1일 후</option><option value="2" <?= $timeout_val==2?'selected':'' ?>>2일 후</option><option value="7" <?= $timeout_val==7?'selected':'' ?>>7일 후</option></select></div><button type="submit" class="bg-amber-600 text-white font-bold px-6 py-2 rounded h-[42px]">저장</button></form>
             </div>
             <div class="flex flex-col lg:flex-row gap-6">
                 <div class="w-full lg:w-1/3 bg-white p-6 rounded-xl shadow-lg h-fit">
-                    <form onsubmit="submitTemplate(event)"><input type="hidden" name="action" value="add_template"><input type="text" name="name" placeholder="템플릿명" class="w-full border p-2 mb-3" required><select name="step1" class="w-full border p-2 mb-2" required><option value="">1차</option><?php foreach($users as $u) echo "<option value='{$u['id']}'>{$u['nickname']}</option>"; ?></select><select name="step2" class="w-full border p-2 mb-2"><option value="">2차</option><?php foreach($users as $u) echo "<option value='{$u['id']}'>{$u['nickname']}</option>"; ?></select><select name="step3" class="w-full border p-2 mb-4"><option value="">3차</option><?php foreach($users as $u) echo "<option value='{$u['id']}'>{$u['nickname']}</option>"; ?></select><button type="submit" class="w-full bg-slate-800 text-white font-bold py-2 rounded">저장</button></form>
+                    <form onsubmit="submitTemplate(event)"><input type="hidden" name="action" value="add_template"><input type="text" name="name" placeholder="결재선 이름" class="w-full border p-2 mb-3" required><select name="step1" class="w-full border p-2 mb-2" required><option value="">1차</option><?php foreach($users as $u) echo "<option value='{$u['id']}'>{$u['nickname']}</option>"; ?></select><select name="step2" class="w-full border p-2 mb-2"><option value="">2차</option><?php foreach($users as $u) echo "<option value='{$u['id']}'>{$u['nickname']}</option>"; ?></select><select name="step3" class="w-full border p-2 mb-4"><option value="">3차</option><?php foreach($users as $u) echo "<option value='{$u['id']}'>{$u['nickname']}</option>"; ?></select><button type="submit" class="w-full bg-slate-800 text-white font-bold py-2 rounded">저장</button></form>
                 </div>
                 <div class="w-full lg:w-2/3 bg-white rounded-xl shadow-lg p-6">
                     <?php foreach($templates as $t) echo "<div class='border-b py-2 flex justify-between items-center'><div><span class='font-bold text-blue-700'>{$t['name']}</span></div><button onclick='deleteTemplate({$t['id']})' class='text-red-500 text-xs'>삭제</button></div>"; ?>

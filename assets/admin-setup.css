@@ -1,0 +1,31 @@
+.setup-links { display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1px solid var(--gw-line);border-radius:8px;overflow:hidden;margin:0 0 24px;background:white }
+.setup-links a { padding:16px;border-right:1px solid var(--gw-line);color:var(--gw-navy);font-size:15px }
+.setup-links a:hover,.setup-links a:focus-visible { background:#ebf3ff;color:var(--gw-blue);outline-offset:-3px }
+.setup-links span { display:block;color:var(--gw-muted);font-size:13px;margin-top:5px }
+.admin-main .admin-tabs button { min-height:44px }
+@media(max-width:1000px){.setup-links{grid-template-columns:repeat(3,1fr)}.setup-links a{border-bottom:1px solid var(--gw-line)}}
+@media(max-width:640px){
+    .setup-links {grid-template-columns:repeat(2,1fr)}
+    .setup-links a {padding:12px}
+    .admin-main .admin-tabs {flex-wrap:wrap}
+    .admin-main .tab-content form.flex {flex-wrap:wrap}
+    .admin-main .tab-content input:not([type=checkbox]),.admin-main select {min-width:0;max-width:100%;font-size:16px}
+}
+.business-start {width:min(1000px,calc(100% - 28px));margin:24px auto 60px;font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+.business-start header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.business-start h1 {font-size:24px;margin:0}
+.business-start a,.admin-main .business-link {font-weight:700;color:var(--gw-blue);padding:12px 0;display:inline-block}
+.business-start p,.business-start small {font-size:14px;color:var(--gw-muted);display:block;margin:6px 0 14px}
+.business-start form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.business-start section {background:white;padding:22px;min-width:0;border:1px solid var(--gw-line);border-radius:8px}
+.business-start section>label:first-child,.business-start h2 {font-weight:750;font-size:17px;display:block;margin:0 0 10px}
+.business-start h2 {margin-top:24px}
+.business-start select,.business-start #company,.business-start button {width:100%;padding:10px 12px;font:inherit;border-radius:6px;min-height:46px;background:white;color:var(--gw-text);border:1px solid #a9b9ca}
+.business-start label:has(input) {display:flex;align-items:flex-start;gap:10px;padding:12px 0;min-height:46px;border-bottom:1px solid var(--gw-line);cursor:pointer}
+.business-start input[type=checkbox] {flex:none;width:19px;height:19px;accent-color:var(--gw-blue)}
+.business-start small {margin:4px 0}
+.business-start .member-options {max-height:40vh;overflow:auto}
+.business-start button {background:var(--gw-blue);color:white;font-weight:700;border:0;cursor:pointer}
+.business-start :focus-visible {outline:3px solid var(--gw-blue);outline-offset:2px}
+.business-start [role=alert] {color:#a32222;padding:12px;background:#fff0f0}
+@media(max-width:760px){.business-start form{grid-template-columns:minmax(0,1fr)}.business-start section{padding:16px}.business-start input,.business-start select{font-size:16px!important}.business-start h1{font-size:21px}}

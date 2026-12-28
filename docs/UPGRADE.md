@@ -2,6 +2,16 @@
 
 기존 사용자, 보고서와 결재 데이터를 유지하는 적용 순서입니다.
 
+## v7.1 공유 DB 패키지
+
+기존 `smwww`에서 v7을 사용 중이면 ZIP 안의 `smwww` 내용만 해당 폴더에 덮어씁니다. 기존 `smw/db_conn.php`와 `smw/uploads`를 공유합니다. 입장 코드와 복제 절차는 없습니다. DB 계정에 필요한 권한이 있으면 누락된 확장 테이블은 자동 생성됩니다. 새 채팅 첨부 테이블은 대화 상대를 열 때 생성됩니다.
+
+메신저 첨부는 메시지당 한 개, 최대 2MB이며 서버 제한이 더 작을 수 있습니다. 이미지(JPG, PNG, WebP), PDF, Office 문서, TXT, CSV, ZIP을 지원합니다. 보낸 사람과 받은 사람이 열 수 있으며 파일은 DB의 `direct_message_files`에 저장됩니다. 백업 용량에 포함되므로 큰 자료는 OneDrive에서 수신자에게 권한을 부여하고 공유 링크를 붙여 넣으세요.
+
+## 일반 설치본 업그레이드
+
+DB 백업 후 파일 업로드 전에 `extension_schema.sql`을 한 번 실행합니다. `report_task_batches`와 `direct_messages`, `direct_message_files` 테이블이 생성되었는지 확인합니다. 신규 사이트는 `install.sql`에 포함되어 있습니다. 메신저만 별도로 설치할 때는 `messenger.sql`을 사용합니다. [사용 방법과 점검 절차](PORTAL_PLAN.md)를 참고하세요.
+
 1. FTP에서 현재 사이트 폴더 전체를 내려받아 백업합니다.
 2. phpMyAdmin의 `내보내기`로 기존 DB 전체를 SQL 파일로 백업합니다.
 3. 운영 중인 `db_conn.php`는 별도로 보관합니다.

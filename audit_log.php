@@ -60,7 +60,7 @@ $actionLabels = [
     <title>감사 로그 - <?= smw_h($portalIdentity['name']) ?></title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="assets/groupware-shell.css?v=3">
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=4">
     <style>
         @media (max-width: 640px) {
             .audit-table { width: 100% !important; min-width: 0 !important; }

@@ -1,0 +1,61 @@
+.forms-page { width:min(1180px,calc(100% - 32px)); margin:28px auto 60px; color:var(--gw-text); font-size:14px; line-height:1.55; overflow-wrap:anywhere }
+.forms-page header { display:flex; align-items:center; gap:16px; margin-bottom:18px; flex-wrap:wrap }
+.forms-page h1 { font-size:24px; margin:0 auto 0 0; font-weight:750 }
+.forms-page h2 { font-size:18px; margin:0 0 12px }
+.forms-page a { color:var(--gw-blue); font-weight:650; text-decoration:none }
+.forms-page a:hover { text-decoration:underline }
+.forms-page header a { padding:12px 0 }
+.forms-grid { display:grid; grid-template-columns:260px minmax(0,1fr); align-items:start; gap:20px }
+.forms-grid aside,#builder,.draft-page>.gw-surface { background:white; padding:22px; border:1px solid var(--gw-line); border-radius:8px; box-shadow:none }
+.forms-grid aside a { display:block; min-height:44px; padding:11px 8px; border-bottom:1px solid var(--gw-line) }
+.forms-grid aside a[aria-current] { background:#eaf2ff }
+.forms-grid aside small { display:block; font-weight:500; font-size:13px; color:var(--gw-muted) }
+.forms-grid aside h2:not(:first-child) { margin-top:20px }
+.forms-page :focus-visible { outline:2px solid var(--gw-blue); outline-offset:2px }
+.forms-page :is(#builder,#formsPreview,.form-pair,.form-selection) :is(input:not([type=checkbox]),select,textarea),
+#draftTitle,#draftFiles { display:block; width:100%; min-width:0; min-height:44px; margin-top:5px; border:1px solid #b6c4d6; border-radius:6px; background:white; padding:9px 10px; font:inherit; font-weight:400; color:var(--gw-text) }
+.form-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+.forms-wide { grid-column:1/-1 }
+.form-pair:empty { display:none }
+.forms-page label { display:block; min-width:0; font-weight:650 }
+.forms-page :is(aside,#builder,#draftForm,#leavePeriod)>p,.forms-page>p { color:var(--gw-muted); margin:12px 0 20px }
+.forms-page [role=alert],.forms-page [role=status] { padding:12px; background:#edf5ff }
+.forms-page p[role=alert] { color:#a12b2b; background:#fff1f1 }
+.form-row { display:grid; grid-template-columns:minmax(0,1fr) 120px 72px auto; gap:12px; align-items:end; padding:12px 0; border-top:1px solid var(--gw-line) }
+.forms-page .forms-check { display:flex; align-items:center; min-height:44px; gap:6px }
+#builder>.forms-check { margin:16px 0 }
+.forms-check input { width:18px; height:18px }
+.forms-tools { display:flex; gap:4px }
+#builder button,#formsPreview button { min-width:44px; min-height:44px; border:1px solid #c4d2e3; background:white; color:var(--gw-blue); border-radius:6px; font:inherit; font-weight:650; padding:8px; cursor:pointer }
+#builder button:hover:not(:disabled) { border-color:var(--gw-blue) }
+#builder button:disabled,#draftForm button[type=submit]:disabled { opacity:.5; cursor:default }
+#builder .forms-primary,#draftForm button[type=submit] { background:var(--gw-blue); color:white; width:100%; font-weight:700; border:none; padding:12px; border-radius:6px; cursor:pointer }
+#formsPreview { width:min(580px,94vw); border:0; border-radius:8px; color:var(--gw-text); padding:22px; margin:auto; max-height:90dvh }
+#formsPreview::backdrop { background:#0e213a99 }
+#formsPreview button { margin-top:16px }
+.draft-page { max-width:880px }
+#draftForm>div:not(:empty),#draftForm>.form-selection { margin-bottom:18px }
+#draftForm #editor { overflow-wrap:normal }
+@media(max-width:1000px) {
+    .forms-grid { grid-template-columns:210px minmax(0,1fr) }
+    .form-row { grid-template-columns:minmax(0,1fr) minmax(150px,auto) }
+}
+@media(max-width:780px) {
+    .forms-grid { grid-template-columns:minmax(0,1fr) }
+    .forms-grid aside { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; max-height:310px; overflow:auto }
+    .forms-grid aside h2 { grid-column:1/-1 }
+    .forms-page { margin-top:14px; width:calc(100% - 24px) }
+    .forms-grid aside,#builder,.draft-page>.gw-surface { padding:14px }
+    .forms-page h1 { font-size:21px }
+    .forms-page header { gap:10px }
+    .forms-page input,.forms-page select,.forms-page textarea { font-size:16px!important }
+}
+@media(max-width:560px) {
+    .form-pair { grid-template-columns:minmax(0,1fr) }
+    .form-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px }
+    .form-row>label:first-child { grid-column:1/-1 }
+    .form-row .forms-tools { grid-column:1/-1; justify-content:end }
+    #builder>button { margin-top:6px }
+}
+
+.forms-page [hidden] { display:none!important }

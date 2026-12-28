@@ -3,7 +3,7 @@ session_start();
 header('Content-Type: application/json; charset=utf-8');
 require_once 'db_conn.php';
 require_once 'smw_extensions.php';
-require_once 'report_helpers.php';
+require_once 'spellcheck_helpers.php';
 
 if (!isset($_SESSION['uid'])) {
     http_response_code(401);
@@ -18,8 +18,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 smw_verify_csrf();
-$text = trim((string)($_POST['text'] ?? ''));
-if ($text === '') {
+$text = (string)($_POST['text'] ?? '');
+if (trim($text) === '') {
     echo json_encode(['success' => false, 'message' => '검사할 문장을 입력해 주세요.'], JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -96,37 +96,12 @@ function smw_local_spellcheck(string $text): array
     return ['revised' => $revised, 'issues' => $issues];
 }
 
-function smw_bareun_issues(array $response): array
-{
-    $helps = $response['helps'] ?? [];
-    $issues = [];
-    $walk = function(array $blocks) use (&$walk, &$issues, $helps): void {
-        foreach ($blocks as $block) {
-            if (!empty($block['nested'])) {
-                $walk($block['nested']);
-                continue;
-            }
-            $origin = (string)($block['origin']['content'] ?? '');
-            $revised = (string)($block['revised'] ?? '');
-            if ($origin === '' || $revised === '' || $origin === $revised) continue;
-            $help = '';
-            $helpId = (string)($block['revisions'][0]['help_id'] ?? '');
-            if ($helpId !== '' && isset($helps[$helpId]['comment'])) $help = (string)$helps[$helpId]['comment'];
-            $issues[] = smw_spellcheck_issue($origin, $revised, $help);
-        }
-    };
-    $walk((array)($response['revised_blocks'] ?? []));
-    return array_slice($issues, 0, 30);
-}
-
 $apiKey = trim((string)getenv('BAREUN_API_KEY'));
-$apiKeySource = $apiKey !== '' ? 'environment' : '';
 if ($apiKey === '') {
     try {
         $settingResult = $conn->query("SELECT setting_value FROM site_settings WHERE setting_key='bareun_api_key' LIMIT 1");
         if ($settingResult && $settingResult->num_rows > 0) {
             $apiKey = trim((string)$settingResult->fetch_assoc()['setting_value']);
-            if ($apiKey !== '') $apiKeySource = 'admin';
         }
     } catch (Throwable $e) {
         $apiKey = '';
@@ -137,7 +112,6 @@ if ($apiKey === '' && is_file($configPath)) {
     $config = require $configPath;
     if (is_array($config)) {
         $apiKey = trim((string)($config['bareun_api_key'] ?? ''));
-        if ($apiKey !== '') $apiKeySource = 'file';
     }
 }
 
@@ -161,19 +135,30 @@ if ($apiKey !== '' && function_exists('curl_init')) {
     $status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
     curl_close($curl);
     $response = is_string($body) ? json_decode($body, true) : null;
-    if ($status >= 200 && $status < 300 && is_array($response) && isset($response['revised'])) {
+    if ($status >= 200 && $status < 300 && is_array($response) && is_string($response['revised'] ?? null) && trim($response['revised']) !== '') {
+        $issues = smw_bareun_issues($response, $text);
+        $notice = '바른AI로 상세 내용을 검사했습니다. 선택한 교정만 적용됩니다.';
+        $compare = !$issues && $text !== $response['revised'];
+        if ($compare) {
+            $notice = '바른AI 교정문에서 문단 구성이 달라졌습니다. 아래 교정문과 원문을 직접 비교해 주세요.';
+        } elseif (!$issues) {
+            $issues = smw_local_spellcheck($text)['issues'];
+            if ($issues) $notice = '바른AI의 변경 제안이 없어 포털 기본 규칙으로 찾은 항목을 표시합니다.';
+        }
+        if (count($issues) > 30) $notice .= ' 앞의 30건을 표시합니다. 적용 후 다시 검사해 주세요.';
         echo json_encode([
             'success' => true,
             'provider' => 'bareun',
             'provider_label' => '바른AI 정밀 검사',
             'is_fallback' => false,
-            'notice' => ($apiKeySource === 'admin' ? '관리자 API 설정에 저장된 바른AI로 ' : '바른AI로 ') . '검사했습니다. 선택한 항목만 적용되며 문단·목록 형식은 유지됩니다.',
-            'revised' => (string)$response['revised'],
-            'issues' => smw_bareun_issues($response),
+            'notice' => $notice,
+            'compare_only' => $compare,
+            'issues' => array_slice($issues, 0, 30),
+            'revised' => $response['revised'],
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
-    $apiError = $status > 0 ? '바른AI 응답 오류(' . $status . ')' : '바른AI 연결 실패';
+    $apiError = $status >= 200 && $status < 300 ? '바른AI 교정문을 읽지 못해' : ($status > 0 ? '바른AI 응답 오류(' . $status . ')' : '바른AI 연결 실패');
 } elseif ($apiKey !== '' && !function_exists('curl_init')) {
     $apiError = '서버의 cURL 확장이 비활성화되어 바른AI에 연결하지 못했습니다.';
 }
@@ -181,7 +166,7 @@ if ($apiKey !== '' && function_exists('curl_init')) {
 $local = smw_local_spellcheck($text);
 $notice = $apiKey === ''
     ? '현재 바른AI API 키가 없어 제한된 기본 규칙만 검사했습니다. 모든 오타를 찾는 정밀 검사 결과가 아닙니다.'
-    : $apiError . '로 제한된 기본 규칙만 검사했습니다.';
+    : $apiError . ' · 제한된 기본 규칙만 검사했습니다.';
 echo json_encode([
     'success' => true,
     'provider' => 'local',

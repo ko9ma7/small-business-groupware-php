@@ -1,0 +1,95 @@
+#messenger, .msg-notice {
+    width: min(1120px, calc(100% - 32px));
+    margin: 24px auto;
+    background: #fff;
+    border: 1px solid var(--gw-line);
+    border-radius: 8px;
+    overflow: hidden;
+}
+.msg-notice { padding: 24px }
+#messenger {
+    display: grid;
+    grid-template-columns: minmax(240px,30%) minmax(0,1fr);
+    grid-template-rows: minmax(0,1fr) auto;
+    height: calc(100vh - 120px);
+    height: calc(100dvh - 120px);
+    min-height: min(360px, 70dvh);
+    font-size: 14px;
+}
+#messenger [hidden] { display: none }
+#messenger :focus-visible { outline: 3px solid #3573cd; outline-offset: -3px }
+#messenger aside, #messenger section { display:flex; flex-direction:column; min-height:0; min-width:0 }
+#messenger aside { padding: 20px 12px 8px; border-right: 1px solid var(--gw-line) }
+#messenger h1 { font-size: 20px; margin: 0 6px 14px }
+#messenger input, #messenger textarea {
+    border: 1px solid #bdcadd;
+    border-radius: 9px;
+    font: inherit;
+    padding: 11px;
+    min-width: 0;
+}
+#messenger input { margin: 0 4px 12px }
+#messenger nav, #thread { overflow-y:auto; overscroll-behavior:contain }
+#messenger a { color: inherit; text-decoration: none }
+#messenger nav a { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px; border-radius:9px; overflow-wrap:anywhere }
+#messenger nav a:hover { background:#f1f5f9 }
+#messenger nav [aria-current] { color:#1946ad; background:#e7efff }
+#messenger nav b { background:#be123c; color:white; border-radius:12px; font-size:12px; padding:3px 7px }
+#messenger small, #messenger time { display:block; margin-top:4px; font-size:12px; color:#526378 }
+#messenger section header { padding:18px; border-bottom:1px solid var(--gw-line); overflow-wrap:anywhere }
+#messenger section header a { display:none }
+#messenger section strong { font-size:16px }
+#thread { flex:1; padding: 16px; background:#f6f8fc; overflow-anchor:none }
+#empty, #welcome, .msg-intro { text-align:center; margin:auto; padding:28px; color:#526378 }
+#messages article { width:fit-content; max-width:82%; margin:12px 0 }
+#messages article p { margin:0; padding:10px 14px; border:1px solid var(--gw-line); background:#fff; border-radius:4px 14px 14px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere }
+#messages .mine { margin-left:auto }
+#messages .mine p { background:var(--gw-blue); color:#fff; border-radius:14px 4px 14px 14px }
+#messages .mine time { text-align:right }
+#messenger button { display:block; padding:10px 16px; min-height:44px; border:0; border-radius:9px; font:inherit; font-weight:bold; cursor:pointer; color:#1946ad; background:#e7efff; margin:0 auto }
+#messenger button:hover { filter:brightness(.94) }
+#messenger button:disabled { opacity:.65; cursor:wait }
+#compose { display:flex; gap:10px; padding:14px; border-top:1px solid var(--gw-line) }
+#compose textarea { flex:1; resize:vertical; max-height:160px }
+#messenger #compose button { background:var(--gw-blue); color:white }
+#messenger #compose button:focus-visible { outline-color:white; outline-offset:-5px }
+#status { grid-column:1 / -1; color:#991b1b; background:#fff1f2 }
+#status:not(:empty) { padding:10px 16px }
+@media (max-width:720px) {
+    #messenger { width:100%; margin:0; border:0; border-radius:0; height:calc(100vh - 105px); height:calc(100dvh - var(--gw-height)); grid-template-columns:minmax(0,1fr) }
+    #messenger.chat-open aside, #messenger:not(.chat-open) section { display:none }
+    #messenger section header { padding:5px 12px }
+    #messenger section header a { display:inline-block; padding:13px 10px 13px 0; color:var(--gw-blue); font-weight:bold }
+    #messenger input, #messenger textarea { font-size:16px }
+    #compose { padding:8px }
+}
+
+#messenger aside nav a { border-bottom:1px solid var(--gw-line);border-radius:4px }
+#messenger nav b { flex:none }
+#messenger input { min-height:44px }
+#messenger section header { color:var(--gw-navy) }
+#messenger #compose button { align-self:flex-end;min-width:70px }
+#messenger #thread { min-height:0 }
+@media(max-height:520px) {
+    body:has(#messenger.chat-open) .gw-topbar { position:static }
+    #messenger.chat-open { height:100dvh;margin:0 auto }
+}
+#messenger #messages a { color:#164ca5; text-decoration:underline; text-underline-offset:3px }
+#messenger #messages .mine a { color:#fff }
+#messages .msg-file { display:block; padding:6px 0; font-weight:600 }
+#messages img { display:block; width:min(240px,100%); height:152px; object-fit:contain; border-radius:6px; margin:4px auto; background:#e8eef6 }
+#compose { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:6px 10px }
+#compose textarea { grid-column:2 }
+#messenger #compose #attach, #messenger #selectedFile button { min-width:44px; align-self:center; padding:10px; background:#edf3fb; color:#1946ad }
+#messenger #compose button[type=submit] { align-self:center }
+#messenger #compose #attach:focus-visible, #messenger #selectedFile button:focus-visible { outline-color:#1946ad }
+#selectedFile, #composeHelp { grid-column:1 / -1 }
+#messenger #composeHelp { margin:0; line-height:1.5 }
+#composeHelp span { float:right }
+#selectedFile { display:flex; align-items:center; gap:8px; padding-left:10px; background:#f3f6fa; border-radius:8px }
+#selectedFile span { flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+@media(max-width:720px) {
+    #compose { gap:5px }
+    #composeHelp span { display:none }
+    #messenger #compose button[type=submit] { min-width:50px; padding:10px }
+}

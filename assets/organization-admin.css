@@ -1,0 +1,36 @@
+.ex-page { --ex-blue:var(--gw-blue); --ex-muted:var(--gw-muted); overflow-wrap:anywhere }
+.ex-page .ex-heading h1 { color:var(--gw-navy);font-size:24px }
+.ex-page .ex-heading p,.ex-page .ex-card-head p { font-size:14px;line-height:1.6 }
+.ex-page .ex-admin-grid { align-items:start }
+.ex-page .ex-card,.ex-page .ex-stack,.ex-page .ex-field,.ex-page select { min-width:0 }
+.ex-page .ex-card { border-radius:8px;box-shadow:none }
+.ex-page .ex-tabs { flex-wrap:wrap;overflow:visible }
+.ex-page .ex-tabs a,.ex-page .ex-button,.org-link,.org-buttons a { display:inline-flex;min-height:44px;align-items:center;justify-content:center;font-weight:700;border-radius:6px }
+.ex-page .ex-table { min-width:0 }
+.ex-page .ex-button:disabled { opacity:.55;cursor:default }
+.ex-page :focus-visible { outline:3px solid var(--gw-blue);outline-offset:2px }
+.org-row,.org-switch,.org-buttons,.org-primary { display:flex;align-items:center;gap:12px }
+.org-row { padding:14px 18px;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--gw-line) }
+.org-row.current { background:#f1f6fc }
+.org-row small,.org-staff-list small,.ex-stack>small { display:block;color:var(--gw-muted);margin-top:3px;font-size:13px }
+.org-dot { display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px }
+.org-link,.org-buttons a { color:var(--gw-blue);padding:0 5px;white-space:nowrap }
+.org-link:hover,.org-buttons a:hover { text-decoration:underline }
+.org-buttons { flex-wrap:wrap;gap:4px }
+.org-switch { margin-bottom:16px;flex-wrap:wrap }
+.org-switch select { min-height:44px;border:1px solid var(--gw-line);padding:8px;background:white;border-radius:6px;max-width:100% }
+.org-staff-list { border:1px solid var(--gw-line);border-radius:6px;overflow:auto;max-height:260px }
+.org-staff-list label:not([hidden]) { display:flex;gap:12px;align-items:center;cursor:pointer;padding:10px 12px;border-bottom:1px solid var(--gw-line) }
+.org-staff-list label:has(:checked) { background:#eef5ff }
+.org-staff-list p { margin:12px }
+#org-staff [type=checkbox] { width:18px;height:18px;flex:none }
+.org-primary { min-height:44px }
+#org-selected { font-size:14px;color:var(--gw-blue) }
+@media(max-width:640px) {
+    .ex-page .ex-tabs { display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) }
+    .ex-page .ex-tabs a { padding:4px 6px }
+    .ex-page select,.ex-page input { font-size:16px }
+    .org-switch select { width:100% }
+    .org-row { padding:12px 14px;gap:4px }
+    .ex-page .ex-card-head { flex-wrap:wrap }
+}

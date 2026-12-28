@@ -1,0 +1,57 @@
+.schedule { width:min(1150px,calc(100% - 32px));margin:28px auto 64px;font-size:14px;line-height:1.5 }
+.schedule h1,.schedule h2,.schedule h3 { color:var(--gw-navy);margin:0;letter-spacing:-.03em }
+.schedule h1 { font-size:25px }
+.schedule h2 { font-size:18px }
+.schedule h3 { font-size:16px;margin:4px 0;overflow-wrap:anywhere }
+.schedule small,.schedule p { font-size:13px;color:var(--gw-muted) }
+.schedule p[role=alert] { color:#b12432 }
+.schedule header,.schedule article,.event-actions { display:flex;align-items:center;gap:8px }
+.schedule header,.schedule article { justify-content:space-between }
+.schedule :is(button,a,select,input) { font:inherit;min-height:44px;border:1px solid #c4cfdb;border-radius:6px;color:var(--gw-text);background:white;padding:8px 12px;min-width:0 }
+.schedule :is(button,a) { cursor:pointer;text-decoration:none;font-weight:650;display:inline-flex;align-items:center;justify-content:center }
+.schedule [hidden] { display:none!important }
+.schedule :is(button,a):hover { background:#edf4ff }
+.schedule :focus-visible { outline:3px solid var(--gw-blue);outline-offset:2px }
+.schedule button.primary { background:var(--gw-blue);color:white;border-color:transparent;padding-inline:20px }
+.schedule-grid { margin-top:18px;display:grid;grid-template-columns:384px minmax(0,1fr);gap:20px;align-items:start }
+.schedule section,.schedule dialog { border:1px solid var(--gw-line);background:white;border-radius:8px;min-width:0 }
+.schedule section>header { padding:14px 18px;border-bottom:1px solid var(--gw-line);flex-wrap:wrap }
+.schedule header select { max-width:100%;width:175px;margin-left:auto }
+.schedule header a { min-width:44px }
+.schedule header a[aria-label] { padding:0;font-size:22px }
+.schedule section p { padding:0 18px }
+.calendar { padding:16px;display:grid;grid-template-columns:repeat(7, minmax(0,1fr));text-align:center }
+.calendar span { color:var(--gw-muted);font-size:13px;padding-bottom:6px }
+.calendar button { border:0;position:relative;padding:0 0 5px;font-variant-numeric:tabular-nums }
+.calendar button[aria-current] { box-shadow:inset 0 0 0 2px var(--gw-blue) }
+.calendar button[aria-pressed=true] { background:var(--gw-blue);color:white }
+.calendar .has-events::after { content:"";position:absolute;bottom:5px;width:5px;height:5px;background:var(--gw-blue);border-radius:50% }
+.calendar .has-events[aria-pressed=true]::after { background:white }
+.schedule article { padding:16px 18px;border-bottom:1px solid var(--gw-line);overflow-wrap:anywhere }
+.schedule article:last-of-type { border:0 }
+.schedule time { color:var(--gw-blue);font-size:13px;font-weight:650 }
+.event-actions { flex:none }
+.remove-event button { color:#b12432 }
+.schedule dialog { width:min(420px,94vw);padding:20px;max-height:92dvh }
+.schedule dialog::backdrop { background:#15283d88 }
+.schedule dialog label { display:block;margin-top:16px;font-weight:650 }
+.schedule dialog :is(input,select,.primary) { display:block;width:100%;margin-top:6px;font-weight:400 }
+.schedule dialog .primary { margin-top:20px;font-weight:700 }
+.schedule dialog p { margin:5px 0 }
+@media(max-width:920px) {
+    .schedule-grid { grid-template-columns:1fr;gap:14px }
+    .schedule { margin-top:18px }
+    .schedule section:first-child header { justify-content:center }
+}
+@media(max-width:560px) {
+    .schedule { width:calc(100% - 20px) }
+    .calendar { padding:12px 4px 2px }
+    .schedule section>header,.schedule article { padding:12px;gap:6px }
+    .schedule section>header a:last-child { padding-inline:8px }
+    .schedule article { flex-wrap:wrap }
+    .schedule header select { width:100% }
+    .schedule :is(input,select) { font-size:16px }
+    .schedule h2 { font-size:16px }
+    .schedule section p { margin:8px 0;padding:0 10px }
+    .event-actions { margin-left:auto }
+}

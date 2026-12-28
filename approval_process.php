@@ -11,45 +11,38 @@ $doc_id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 
 if ($doc_id === 0) die("<script>alert('잘못된 접근입니다.'); location.href='index.php';</script>");
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    smw_verify_csrf();
-    $action = $_POST['action']; 
-    $comment = $conn->real_escape_string($_POST['comment']);
-    $approval_id = intval($_POST['approval_id']);
-    $status_update = ($action === 'approve') ? 'approved' : 'rejected';
-    
-    $stmt = $conn->prepare("UPDATE e_approvals SET status = ?, comment = ?, processed_at = NOW() WHERE id = ? AND approver_id = ?");
-    $stmt->bind_param("ssii", $status_update, $comment, $approval_id, $current_user_id);
-    
-    if ($stmt->execute()) {
-        if ($action === 'reject') {
-            $conn->query("UPDATE e_documents SET status = 'rejected' WHERE id = $doc_id");
-            $message = "문서를 반려 처리했습니다.";
-        } else {
-            $check_next = $conn->query("SELECT id FROM e_approvals WHERE document_id = $doc_id AND status = 'pending' ORDER BY step_order ASC LIMIT 1");
-            if ($check_next && $check_next->num_rows > 0) {
-                $next_app_id = $check_next->fetch_assoc()['id'];
-                $conn->query("UPDATE e_approvals SET assigned_at = NOW() WHERE id = $next_app_id");
-                $message = "승인 완료! 다음 결재자에게 이관되었습니다.";
-            } else {
-                $conn->query("UPDATE e_documents SET status = 'approved' WHERE id = $doc_id");
-                $message = "최종 승인 처리되었습니다.";
-            }
-        }
-        echo "<script>alert('$message'); location.href='approval_list.php';</script>"; exit;
-    }
+require_once __DIR__ . '/approval_workflow.php';
+$doc_stmt = $conn->prepare("SELECT d.*, u.nickname AS author_name, u.position AS author_pos
+    FROM e_documents d JOIN users u ON d.author_id=u.id
+    WHERE d.id=? AND (d.author_id=? OR EXISTS (
+        SELECT 1 FROM e_approvals a WHERE a.document_id=d.id AND a.approver_id=?
+    ))");
+$doc_stmt->bind_param('iii', $doc_id, $current_user_id, $current_user_id);
+$doc_stmt->execute();
+$document = $doc_stmt->get_result()->fetch_assoc();
+if (!$document) {
+    http_response_code(404);
+    exit('열람 가능한 문서를 찾지 못했습니다.');
 }
 
-$doc_stmt = $conn->prepare("SELECT d.*, u.nickname as author_name, u.position as author_pos FROM e_documents d JOIN users u ON d.author_id = u.id WHERE d.id = ?");
-$doc_stmt->bind_param("i", $doc_id); $doc_stmt->execute();
-$document = $doc_stmt->get_result()->fetch_assoc();
-if(!$document) die("<script>alert('문서가 없습니다.'); location.href='index.php';</script>");
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    smw_verify_csrf();
+    try {
+        $message = smw_decide_document($conn, $doc_id, $current_user_id, (int)($_POST['approval_id'] ?? 0),
+            (string)($_POST['action'] ?? ''), trim((string)($_POST['comment'] ?? '')));
+    } catch (Throwable $error) {
+        $message = $error instanceof DomainException ? $error->getMessage() : '처리하지 못했습니다. 결재함을 확인해 주세요.';
+    }
+    $_SESSION['approval_notice'] = $message;
+    header('Location: approval_list.php', true, 303);
+    exit;
+}
 
 $file_stmt = $conn->prepare("SELECT * FROM attachments WHERE reference_type = 'document' AND reference_id = ?");
 $file_stmt->bind_param("i", $doc_id); $file_stmt->execute();
 $attachments = $file_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
-$line_stmt = $conn->prepare("SELECT a.*, u.nickname as approver_name, u.position FROM e_approvals a JOIN users u ON a.approver_id = u.id WHERE a.document_id = ? ORDER BY a.step_order ASC");
+$line_stmt = $conn->prepare("SELECT a.*, u.nickname as approver_name, u.position FROM e_approvals a JOIN users u ON a.approver_id = u.id WHERE a.document_id = ? ORDER BY a.step_order ASC, a.id ASC");
 $line_stmt->bind_param("i", $doc_id); $line_stmt->execute();
 $approvals = $line_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
@@ -58,7 +51,7 @@ $timeout_val = $conn->query("SELECT setting_value FROM site_settings WHERE setti
 $timeout_days = (int)$timeout_val;
 
 foreach ($approvals as $app) {
-    if ($app['status'] === 'pending') {
+    if ($document['status'] === 'pending' && $app['status'] === 'pending') {
         if ($app['approver_id'] == $current_user_id) {
             $my_turn = true; $my_approval_id = $app['id'];
             if ($timeout_days > 0 && !empty($app['assigned_at'])) {
@@ -74,13 +67,20 @@ foreach ($approvals as $app) {
 <html lang="ko">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>전자결재 문서</title>
-<script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="assets/groupware-shell.css?v=2">
+<script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="assets/groupware-shell.css?v=4">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <style>
     body { font-family: 'Malgun Gothic', sans-serif; }
     .toastui-editor-contents table { border-collapse: collapse; width: 100%; margin-top: 10px; margin-bottom: 10px; }
     .toastui-editor-contents th, .toastui-editor-contents td { border: 1px solid #cbd5e1; padding: 8px; }
     .toastui-editor-contents img { max-width: 100%; height: auto; }
+    #captureArea {overflow-wrap:anywhere}
+    @media screen and (max-width:640px) {
+        #captureArea {padding:14px}
+        #captureArea>.flex {flex-wrap:wrap;justify-content:flex-start}
+        #captureArea .toastui-editor-contents {overflow:auto;padding:12px}
+        #captureArea>table {font-size:13px}
+    }
     @media print {
         @page { size: A4; margin: 15mm; } body { background: white; }
         .no-print { display: none !important; }
@@ -116,7 +116,7 @@ foreach ($approvals as $app) {
             </div>
 
             <table class="w-full text-sm border-collapse border border-gray-300 print-border mb-6">
-                <tbody><tr><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 w-24 text-center">문서번호</td><td class="border border-gray-300 print-border p-2">DOC-<?= $document['id'] ?></td><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 w-24 text-center">문서종류</td><td class="border border-gray-300 print-border p-2"><?= strtoupper($document['doc_type']) ?></td></tr><tr><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 text-center">작성일자</td><td class="border border-gray-300 print-border p-2"><?= $document['created_at'] ?></td><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 text-center">최종상태</td><td class="border border-gray-300 print-border p-2 font-bold <?= $document['status'] === 'approved' ? 'text-emerald-600' : ($document['status'] === 'rejected' ? 'text-red-600' : 'text-blue-600') ?>"><?= strtoupper($document['status']) ?></td></tr></tbody>
+                <tbody><tr><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 w-24 text-center">문서번호</td><td class="border border-gray-300 print-border p-2">DOC-<?= $document['id'] ?></td><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 w-24 text-center">문서종류</td><td class="border border-gray-300 print-border p-2"><?= ['proposal'=>'품의서','draft'=>'기안서','leave'=>'휴가 신청서'][$document['doc_type']] ?? '문서' ?></td></tr><tr><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 text-center">작성일자</td><td class="border border-gray-300 print-border p-2"><?= $document['created_at'] ?></td><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 text-center">최종상태</td><td class="border border-gray-300 print-border p-2 font-bold <?= $document['status'] === 'approved' ? 'text-emerald-600' : ($document['status'] === 'rejected' ? 'text-red-600' : 'text-blue-600') ?>"><?= ['approved'=>'승인 완료','rejected'=>'반려','pending'=>'진행 중'][$document['status']] ?? '작성 중' ?></td></tr></tbody>
             </table>
 
             <?php 
@@ -126,18 +126,23 @@ foreach ($approvals as $app) {
                 if(!empty($app['comment'])) {
                     $has_comment = true;
                     $status_mark = $app['status'] === 'rejected' ? "<span class='bg-red-500 text-white px-1 rounded text-xs'>반려</span>" : "<span class='bg-emerald-500 text-white px-1 rounded text-xs'>승인</span>";
-                    $comment_html .= "<li class='text-sm text-gray-800'><strong>[{$app['approver_name']}]</strong> $status_mark : {$app['comment']}</li>";
+                    $name = smw_h($app['approver_name']);
+                    $note = nl2br(smw_h($app['comment']));
+                    $comment_html .= "<li class='text-sm text-gray-800'><strong>[$name]</strong> $status_mark $note</li>";
                 }
             }
             $comment_html .= "</ul></div>";
             if($has_comment) echo $comment_html;
             ?>
 
+            <?php if ($document['doc_type'] === 'leave' && !empty($document['leave_start'])): ?>
+                <p class="mb-4 font-bold">휴가 기간　<?= smw_h($document['leave_start']) ?> ~ <?= smw_h($document['leave_end']) ?></p>
+            <?php endif; ?>
             <div class="min-h-[300px] border border-gray-300 print-border p-6 rounded mb-6 toastui-editor-contents text-base leading-relaxed"><?= $document['content'] ?></div>
 
             <?php if(!empty($attachments)): ?>
             <div class="mb-6 p-4 bg-blue-50 border border-blue-100 rounded print-border"><strong class="text-blue-800 block mb-2"><i class="fa-solid fa-paperclip mr-1"></i> 첨부파일</strong><ul class="space-y-1">
-                <?php foreach($attachments as $file): ?><li><a href="<?= $file['file_path'] ?>" download="<?= $file['original_name'] ?>" class="text-blue-600 hover:underline text-sm font-medium"><?= htmlspecialchars($file['original_name']) ?> <span class="text-gray-400 text-xs ml-1">(<?= round($file['file_size']/1024) ?>KB)</span></a></li><?php endforeach; ?>
+                <?php foreach($attachments as $file): ?><li><a href="<?= smw_h($file['file_path']) ?>" download="<?= smw_h($file['original_name']) ?>" class="text-blue-600 hover:underline text-sm font-medium"><?= htmlspecialchars($file['original_name']) ?> <span class="text-gray-400 text-xs ml-1">(<?= round($file['file_size']/1024) ?>KB)</span></a></li><?php endforeach; ?>
             </ul></div>
             <?php endif; ?>
 

@@ -82,6 +82,12 @@ CREATE TABLE IF NOT EXISTS report_user_preferences (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS report_task_batches (
+    task_id INT PRIMARY KEY,
+    batch_key CHAR(32) NOT NULL,
+    KEY idx_batch_key (batch_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS report_task_meta (
     task_id INT PRIMARY KEY,
     created_by INT NOT NULL,
@@ -102,4 +108,44 @@ CREATE TABLE IF NOT EXISTS report_entry_presets (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_report_preset_user (user_id, deleted_at, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Run once in the groupware database after installing users.
+CREATE TABLE IF NOT EXISTS direct_messages (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    sender_id INT NOT NULL,
+    recipient_id INT NOT NULL,
+    request_id CHAR(32) CHARACTER SET ascii NOT NULL,
+    body TEXT NOT NULL,
+    sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at TIMESTAMP NULL DEFAULT NULL,
+    UNIQUE KEY uq_sender_request (sender_id, request_id),
+    KEY idx_conversation (sender_id, recipient_id, id),
+    KEY idx_inbox (recipient_id, read_at, sender_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS approval_forms (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    company_id INT UNSIGNED NULL,
+    doc_type ENUM('draft','proposal','leave') NOT NULL,
+    template_id INT NULL,
+    fields_json TEXT NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    revision INT UNSIGNED NOT NULL DEFAULT 1,
+    KEY idx_approval_forms_active (is_active, company_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS schedule_scopes (
+    schedule_id INT PRIMARY KEY,
+    company_id INT UNSIGNED NOT NULL,
+    KEY idx_schedule_scope_company (company_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS direct_message_files (
+    message_id BIGINT UNSIGNED PRIMARY KEY,
+    filename VARCHAR(255) NOT NULL,
+    mime_type VARCHAR(100) NOT NULL,
+    file_size INT UNSIGNED NOT NULL,
+    payload MEDIUMBLOB NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

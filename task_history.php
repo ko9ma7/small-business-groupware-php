@@ -9,10 +9,11 @@ require_once 'groupware_shell.php';
 $uid = (int)$_SESSION['uid'];
 
 // 검색 필터링 (기본값: 이번 달)
-$search_month = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['month'] ?? ''))
+$search_month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', (string)($_GET['month'] ?? ''))
     ? (string)$_GET['month']
     : date('Y-m');
-$search_keyword = isset($_GET['keyword']) ? $conn->real_escape_string($_GET['keyword']) : '';
+$keyword = trim((string)($_GET['keyword'] ?? ''));
+$search_keyword = $conn->real_escape_string($keyword);
 $month_start = $search_month . '-01';
 $month_end = date('Y-m-t', strtotime($month_start));
 
@@ -21,7 +22,7 @@ $where_clause = "r.user_id = $uid
         DATE_FORMAT(r.target_date, '%Y-%m') = '$search_month'
         OR (m.period_start <= '$month_end' AND m.period_end >= '$month_start')
     )";
-if (!empty($search_keyword)) {
+if ($search_keyword !== '') {
     $where_clause .= " AND (r.company_name LIKE '%$search_keyword%' OR r.plan_content LIKE '%$search_keyword%' OR r.result_content LIKE '%$search_keyword%')";
 }
 
@@ -47,24 +48,25 @@ while($att = $att_res->fetch_assoc()) {
 <title>과거 업무 이력 보관함</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=2">
-<style>body { font-family: 'Malgun Gothic', sans-serif; }</style>
+<link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+<link rel="stylesheet" href="assets/history.css">
 </head>
 <body class="gw-body min-h-screen pb-10">
 
     <?php smw_render_shell_header('daily', '과거 업무 이력'); ?>
 
-    <div class="max-w-6xl mx-auto mt-8 px-4">
+    <main class="history max-w-6xl mx-auto mt-8 px-4">
+        <header><h1>업무 기록 <span><?= count($history_data) ?>건</span></h1><a href="daily.php">일일 업무로 돌아가기</a></header>
         
         <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 mb-6 flex flex-col sm:flex-row gap-4 items-end">
             <form method="GET" class="w-full flex flex-col sm:flex-row gap-4 items-end">
                 <div>
-                    <label class="block text-sm font-bold text-gray-700 mb-1">조회 월 선택</label>
-                    <input type="month" name="month" value="<?= $search_month ?>" class="p-2 border rounded focus:ring-2 focus:ring-blue-500">
+                    <label for="history-month" class="block text-sm font-bold text-gray-700 mb-1">조회 월</label>
+                    <input id="history-month" type="month" required name="month" value="<?= $search_month ?>" class="p-2 border rounded focus:ring-2 focus:ring-blue-500">
                 </div>
                 <div class="flex-grow">
-                    <label class="block text-sm font-bold text-gray-700 mb-1">키워드 검색 (프로젝트명, 내용)</label>
-                    <input type="text" name="keyword" value="<?= htmlspecialchars($search_keyword) ?>" placeholder="검색어 입력..." class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500">
+                    <label for="history-query" class="block text-sm font-bold text-gray-700 mb-1">프로젝트명 또는 업무 내용</label>
+                    <input id="history-query" type="search" name="keyword" value="<?= smw_h($keyword) ?>" placeholder="검색어 입력..." class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500">
                 </div>
                 <button type="submit" class="bg-slate-800 text-white font-bold px-6 py-2 rounded shadow hover:bg-slate-900 h-[42px]"><i class="fa-solid fa-magnifying-glass mr-1"></i> 조회</button>
             </form>
@@ -95,6 +97,9 @@ while($att = $att_res->fetch_assoc()) {
                             <td class="px-4 py-3 font-bold text-blue-800">[<?= htmlspecialchars($row['company_name']) ?>]</td>
                             <td class="px-4 py-4">
                                 <div class="font-bold text-gray-800 text-base mb-1"><?= htmlspecialchars($row['plan_content']) ?></div>
+                                <?php if (in_array($row['input_mode'] ?? 'classic', ['classic','daily'], true)): ?>
+                                    <button type="button" class="series-open" data-series-id="<?= (int)$row['id'] ?>">기간 관리</button>
+                                <?php endif; ?>
                                 <?php if(!empty($row['result_content'])): ?>
                                     <div class="text-sm text-gray-600 bg-gray-50 p-3 rounded border border-gray-100 mt-2 leading-relaxed">
                                         <?= $row['result_content'] ?> </div>
@@ -103,7 +108,7 @@ while($att = $att_res->fetch_assoc()) {
                                 <?php if(!empty($attachments_map[$row['id']])): ?>
                                     <div class="mt-3 flex flex-wrap gap-2">
                                         <?php foreach($attachments_map[$row['id']] as $att): ?>
-                                            <a href="<?= $att['file_path'] ?>" target="_blank" class="bg-indigo-50 text-indigo-600 px-2 py-1 rounded text-xs font-bold border border-indigo-200 hover:bg-indigo-100"><i class="fa-solid fa-download mr-1"></i> <?= htmlspecialchars($att['original_name']) ?></a>
+                                            <a href="<?= smw_h($att['file_path']) ?>" target="_blank" rel="noopener" class="bg-indigo-50 text-indigo-600 px-2 py-1 rounded text-xs font-bold border border-indigo-200 hover:bg-indigo-100"><i class="fa-solid fa-download mr-1"></i> <?= htmlspecialchars($att['original_name']) ?></a>
                                         <?php endforeach; ?>
                                     </div>
                                 <?php endif; ?>
@@ -115,6 +120,7 @@ while($att = $att_res->fetch_assoc()) {
             </table>
         </div>
 
-    </div>
+    </main>
+<?php require __DIR__ . '/series_dialog.php'; ?>
 </body>
 </html>

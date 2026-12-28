@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_post'])) {
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css" />
-<link rel="stylesheet" href="assets/groupware-shell.css?v=2">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=4">
 <style>
     body { font-family: Pretendard, 'Noto Sans KR', 'Malgun Gothic', sans-serif; }
     /* 게시글 본문(HTML) 렌더링 스타일 보정 */

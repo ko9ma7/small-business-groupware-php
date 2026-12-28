@@ -5,11 +5,15 @@ error_reporting(0); ini_set('display_errors', 0);
 include 'db_conn.php';
 if (!isset($_SESSION['uid'])) { header("Location: login.php"); exit; }
 require_once 'groupware_shell.php';
+require_once __DIR__ . '/approval_workflow.php';
 
 $uid = (int)$_SESSION['uid'];
 $tab = $_GET['tab'] ?? 'pending_me'; // 기본 탭: 내가 결재할 문서
 
-// 탭에 따른 쿼리 조건 설정
+if (!in_array($tab, ['pending_me','my_drafts','completed','rejected'], true)) $tab = 'pending_me';
+$notice = $_SESSION['approval_notice'] ?? '';
+unset($_SESSION['approval_notice']);
+$step_sql = smw_current_step_sql();
 if ($tab === 'pending_me') {
     // 내가 결재해야 할 문서 (대기 중)
     $title = "내가 결재할 문서";
@@ -17,14 +21,16 @@ if ($tab === 'pending_me') {
               FROM e_approvals a 
               JOIN e_documents d ON a.document_id = d.id 
               JOIN users u ON d.author_id = u.id 
-              WHERE a.approver_id = $uid AND a.status = 'pending' AND d.status = 'pending' 
+              WHERE a.approver_id = $uid AND a.status = 'pending' AND d.status = 'pending' AND $step_sql
               ORDER BY d.created_at DESC";
 } elseif ($tab === 'my_drafts') {
     // 내가 상신한 문서 (진행 중)
     $title = "내가 기안한 문서 (진행중)";
-    $query = "SELECT d.*, u.nickname as author_name 
-              FROM e_documents d 
-              JOIN users u ON d.author_id = u.id 
+    $query = "SELECT d.*, u.nickname as author_name, a.step_order, next_user.nickname AS next_name
+              FROM e_documents d
+              JOIN users u ON d.author_id = u.id
+              LEFT JOIN e_approvals a ON a.document_id=d.id AND $step_sql
+              LEFT JOIN users next_user ON next_user.id=a.approver_id
               WHERE d.author_id = $uid AND d.status = 'pending' 
               ORDER BY d.created_at DESC";
 } elseif ($tab === 'completed') {
@@ -62,14 +68,19 @@ function getStatusBadge($status) {
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>전자결재 보관함</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=2">
-<style>body { font-family: Pretendard, 'Noto Sans KR', 'Malgun Gothic', sans-serif; }</style>
+<link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+<link rel="stylesheet" href="assets/approval-inbox.css">
 </head>
 <body class="gw-body min-h-screen pb-10">
 
     <?php smw_render_shell_header('approval', '전자결재 진행 및 보관함'); ?>
 
-    <div class="max-w-6xl mx-auto mt-8 px-4">
+    <main class="approval-inbox max-w-6xl mx-auto mt-8 px-4">
+        <header><h1>전자결재</h1>
+            <?php if (!empty($_SESSION['admin'])): ?><a href="form_admin.php">양식 관리</a><?php endif; ?>
+            <a href="approval_draft.php">새 문서 작성</a>
+        </header>
+        <?php if ($notice): ?><p class="mb-4 p-3 bg-blue-50 text-blue-900" role="status"><?= smw_h($notice) ?></p><?php endif; ?>
         
         <div class="flex flex-wrap gap-2 mb-6 border-b border-gray-300 pb-3">
             <a href="?tab=pending_me" class="px-4 py-2 font-bold rounded-t-lg <?= $tab==='pending_me' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-100' ?>">
@@ -89,9 +100,7 @@ function getStatusBadge($status) {
         <div class="gw-surface bg-white rounded-xl overflow-hidden">
             <div class="px-6 py-4 bg-gray-50 border-b flex justify-between items-center">
                 <h2 class="font-bold text-gray-800 text-lg"><?= $title ?> <span class="text-blue-600">(<?= count($docs) ?>건)</span></h2>
-                <?php if($tab==='my_drafts' || $tab==='pending_me'): ?>
-                    <a href="approval_draft.php" class="bg-blue-600 text-white px-3 py-1.5 rounded text-sm font-bold shadow hover:bg-blue-700">새 결재 기안하기</a>
-                <?php endif; ?>
+                <input type="search" id="approval-search" placeholder="제목 또는 기안자 검색" aria-label="제목 또는 기안자 검색">
             </div>
 
             <table class="w-full text-sm text-center text-gray-600">
@@ -107,7 +116,10 @@ function getStatusBadge($status) {
                             <td class="py-4">DOC-<?= $d['id'] ?></td>
                             <td class="py-4"><?= getStatusBadge($d['status']) ?></td>
                             <td class="py-4 text-left font-bold text-gray-800 px-4 truncate max-w-[300px]">
-                                <?= htmlspecialchars($d['title']) ?>
+                                <a href="approval_process.php?id=<?= (int)$d['id'] ?>"><?= smw_h($d['title']) ?></a>
+                                <?php if ($tab==='my_drafts'): ?>
+                                    <small class="block text-blue-700"><?= $d['next_name'] ? (int)$d['step_order'].'차 · '.smw_h($d['next_name']).' 결재 대기' : '결재선 확인 필요' ?></small>
+                                <?php endif; ?>
                                 <?php if($tab==='pending_me' && isset($d['step_order'])): ?>
                                     <span class="ml-2 text-xs text-blue-600 font-bold">[나의 차례: <?= $d['step_order'] ?>차]</span>
                                 <?php endif; ?>
@@ -119,8 +131,20 @@ function getStatusBadge($status) {
                     <?php endif; ?>
                 </tbody>
             </table>
+            <p id="approval-result" class="p-4 text-center" role="status" hidden>검색 결과가 없습니다.</p>
         </div>
-
-    </div>
+    </main>
+    <script>
+        const inboxRows = document.querySelectorAll('.approval-inbox tbody tr[onclick]');
+        document.getElementById('approval-search').oninput = event => {
+            const text = event.target.value.trim().toLowerCase();
+            let found = 0;
+            for (const row of inboxRows) {
+                row.hidden = ![row.cells[2],row.cells[3]].some(cell => cell.textContent.toLowerCase().includes(text));
+                if (!row.hidden) found++;
+            }
+            document.getElementById('approval-result').hidden = found > 0 || !inboxRows.length;
+        };
+    </script>
 </body>
 </html>
