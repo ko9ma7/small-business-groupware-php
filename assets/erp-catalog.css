@@ -1,0 +1,62 @@
+.ec-entry,.ec-list,.ec-stock { min-width:0;overflow-wrap:anywhere }
+.ec-entry summary { color:var(--blue);cursor:pointer;font-weight:700;line-height:28px }
+.ec-entry[open] summary { margin-bottom:16px }
+.ec-fields { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px }
+.ec-fields .ec-wide { grid-column:span 2 }
+.ec-options { margin:12px 0 }
+.ec-options label { display:inline-flex;align-items:center;gap:7px;min-height:42px;cursor:pointer }
+.erp-app .ec-options input[type=checkbox] { width:18px;height:18px;min-height:0;accent-color:var(--blue) }
+.ec-save .erp-muted { margin-right:auto }
+.ec-list .ec-toolbar { justify-content:space-between;margin-bottom:14px }
+.ec-search { flex:0 1 440px }
+.ec-search input { flex:1 1 180px;min-width:0 }
+.ec-search select,.ec-role select { flex:0 1 136px }
+.ec-search [role=status] { min-width:44px;text-align:right }
+.ec-list [hidden],.ec-stock [hidden] { display:none!important }
+.ec-list .ec-table { width:100%;min-width:0;table-layout:auto;line-height:1.55 }
+.ec-table tbody th { text-align:left;background:transparent;color:var(--ink);font-weight:700 }
+.ec-table td,.ec-table th { vertical-align:middle;word-break:keep-all;white-space:normal;max-width:270px }
+.ec-table small { display:block;color:var(--muted);font-size:13px;font-weight:400 }
+.ec-table a:not(.erp-btn),.ec-list p a { color:var(--blue);text-underline-offset:3px }
+.ec-table .ec-num { text-align:right;font-variant-numeric:tabular-nums }
+.ec-table .ec-low,.ec-stock .ec-low { color:#ad3c23;font-weight:700 }
+.ec-table .ec-plus { color:#046956;font-weight:700 }
+.ec-empty { padding:28px 12px;margin:0;text-align:center;color:var(--muted);background:#f6f8fb }
+.ec-stock .ec-stock-select,.ec-adjust .erp-row { align-items:end;gap:12px }
+.ec-stock-select { margin:16px 0 }
+.ec-stock-select label { flex:1;min-width:0;max-width:460px }
+.ec-stock-select select { min-width:0 }
+.ec-adjust { border-top:1px solid var(--line);padding-top:18px;margin-top:16px }
+.ec-adjust .erp-field { flex:0 1 154px;min-width:0 }
+.ec-adjust .ec-reason { flex:1 1 240px }
+.ec-adjust output { display:block;color:var(--blue);margin-top:8px;font-weight:700 }
+.ec-roles { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;background:#f4f7fb;padding:16px;border-radius:6px }
+.ec-roles dt { font-weight:700 }
+.ec-roles dd { margin:4px 0 0;color:var(--muted) }
+.ec-role { min-width:188px }
+.ec-role select { flex:1;min-width:0 }
+@media(max-width:900px) {
+    .ec-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .ec-table thead { position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden }
+    .ec-list .ec-table,.ec-table tbody,.ec-table tr { display:block }
+    .ec-table tr { padding:14px 0;border-top:1px solid var(--line) }
+    .ec-list .ec-table tbody :is(td,th) { max-width:none;border:0;white-space:normal;padding:6px 0 }
+    .ec-list .ec-table tbody th { display:block;font-size:16px }
+    .ec-list .ec-table tbody td { display:block;text-align:right;position:relative;padding-left:118px;min-height:34px }
+    .ec-table tbody td::before { content:attr(data-label);position:absolute;left:0;top:6px;color:var(--muted);font-size:13px;font-weight:400 }
+    .ec-table td .ec-role { justify-content:end;min-width:0 }
+    .ec-role select { flex:1 0 98px }
+    .ec-adjust .erp-row { display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .ec-adjust .ec-reason,.ec-adjust button { grid-column:1/-1 }
+    .ec-roles { grid-template-columns:1fr }
+}
+@media(max-width:600px) {
+    .ec-fields { grid-template-columns:1fr }
+    .ec-fields .ec-wide { grid-column:auto }
+    .ec-search { flex:auto }
+    .ec-search input { flex-basis:100% }
+    .ec-search select { flex:1 }
+    .ec-entry summary { min-height:40px;line-height:40px }
+    .ec-list .ec-table tbody td:has(form) { padding-left:0 }
+    .ec-list .ec-table tbody td:has(form)::before { display:none }
+}

@@ -38,25 +38,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
     if ($action === 'update_user') {
         $tid = (int)$_POST['target_uid'];
-        $set_admin = (int)$_POST['is_admin']; 
-        $nickname = $conn->real_escape_string($_POST['nickname']);
-        $position = $conn->real_escape_string($_POST['position']); 
-        $phone = $conn->real_escape_string($_POST['phone']); 
-        $email = $conn->real_escape_string($_POST['email']); 
-        $b_type = $conn->real_escape_string($_POST['birth_type']); 
-        $b_date = !empty($_POST['birth_date']) ? "'" . $conn->real_escape_string($_POST['birth_date']) . "'" : "NULL";
-        
-        $pw_query = "";
+        $set_admin = filter_var($_POST['is_admin'] ?? '', FILTER_VALIDATE_INT);
+        if (!in_array($set_admin,[0,1],true) || $tid<=0) {
+            echo json_encode(['success'=>false,'msg'=>'수정할 계정과 권한을 확인하세요.']); exit;
+        }
+        if ($tid===$uid && !$set_admin) {
+            echo json_encode(['success'=>false,'msg'=>'자신의 시스템 관리자 권한은 다른 관리자가 변경해야 합니다.']); exit;
+        }
+        $hashed = null;
         if (!empty($_POST['new_password'])) {
             $password_error = smw_password_error((string)$_POST['new_password']);
             if ($password_error !== '') {
                 echo json_encode(['success'=>false, 'msg'=>$password_error]); exit;
             }
-            $hashed_pw = password_hash($_POST['new_password'], PASSWORD_DEFAULT);
-            $pw_query = ", password = '$hashed_pw'";
+            $hashed = password_hash($_POST['new_password'], PASSWORD_DEFAULT);
         }
-        $conn->query("UPDATE users SET is_admin=$set_admin, nickname='$nickname', position='$position', phone='$phone', email='$email', birth_type='$b_type', birth_date=$b_date $pw_query WHERE id=$tid");
-        smw_audit_log($conn, 'user.update', 'user', $tid, '관리자가 사용자 정보와 권한을 변경했습니다.');
+        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+        $conn->begin_transaction();
+        try {
+            $admins = $conn->query("SELECT id,is_admin FROM users WHERE id IN ($uid,$tid) ORDER BY id FOR UPDATE");
+            $rights = array_column($admins->fetch_all(MYSQLI_ASSOC),'is_admin','id');
+            if (empty($rights[$uid]) || !isset($rights[$tid])) throw new DomainException();
+            $changed = (int)$rights[$tid] !== $set_admin;
+            if ($changed && $conn->query("SHOW TABLES LIKE 'erp_roles'")->num_rows) {
+                // Previous grants must not become active again after a demotion.
+                $conn->query("DELETE FROM erp_roles WHERE user_id=$tid");
+            }
+            $stmt = $conn->prepare("UPDATE users SET is_admin=?,nickname=?,position=?,phone=?,email=?,birth_type=?,
+                birth_date=NULLIF(?,''),password=COALESCE(?,password) WHERE id=?");
+            $stmt->bind_param('isssssssi',$set_admin,$_POST['nickname'],$_POST['position'],$_POST['phone'],$_POST['email'],
+                $_POST['birth_type'],$_POST['birth_date'],$hashed,$tid);
+            $stmt->execute();
+            $summary = $changed ? ($set_admin ? '시스템 관리자로 지정했습니다.' : '시스템 관리자 해제 및 기존 ERP 권한 회수') : '사용자 정보를 변경했습니다.';
+            smw_audit_log($conn,'user.update','user',$tid,$summary);
+            $conn->commit();
+        } catch (Throwable $e) {
+            $conn->rollback();
+            echo json_encode(['success'=>false,'msg'=>'권한 또는 사용자 정보를 저장하지 못했습니다. 새로고침 후 확인하세요.']); exit;
+        }
         echo json_encode(['success'=>true, 'msg'=>'업데이트 완료']); exit;
     }
     if ($action === 'add_relation') {
@@ -306,6 +325,7 @@ $active_company_count = (int)($conn->query("SELECT COUNT(*) AS total FROM compan
                             <li class="flex items-center justify-between"><span>데이터 보존</span><strong class="text-emerald-700">기존 DB 유지</strong></li>
                         </ul>
                     </div>
+                    <a href="erp.php?tab=access" class="flex items-center justify-between bg-white rounded-xl shadow-lg p-5 hover:bg-slate-50"><span><strong class="block text-slate-900">ERP 권한·마감 설정</strong><small class="text-slate-500">사업자별 담당자 지정과 승인 정책</small></span><i class="fa-solid fa-chevron-right text-slate-400" aria-hidden="true"></i></a>
                     <a href="organization_admin.php" class="flex items-center justify-between bg-white rounded-xl shadow-lg p-5 hover:bg-slate-50"><span><strong class="block text-slate-900">회사·사업부 관리</strong><small class="text-slate-500">회사명과 소속 인원 설정</small></span><i class="fa-solid fa-chevron-right text-slate-400" aria-hidden="true"></i></a>
                 </aside>
             </div>
@@ -414,7 +434,7 @@ $active_company_count = (int)($conn->query("SELECT COUNT(*) AS total FROM compan
                     <div class="w-1/3"><label class="block text-sm font-bold">구분</label><select id="edit_birth_type" name="birth_type" class="w-full border p-2 rounded"><option value="solar">양력</option><option value="lunar">음력</option></select></div>
                     <div class="w-2/3"><label class="block text-sm font-bold">생년월일</label><input type="date" id="edit_birth" name="birth_date" class="w-full border p-2 rounded"></div>
                 </div>
-                <div class="mb-4 border-t pt-4"><label class="block text-sm font-bold text-red-600">시스템 권한</label><select id="edit_is_admin" name="is_admin" class="w-full border p-2 rounded bg-red-50 font-bold"><option value="0">일반</option><option value="1">시스템 관리자</option></select></div>
+                <div class="mb-4 border-t pt-4"><label class="block text-sm font-bold text-red-600">시스템 권한</label><select id="edit_is_admin" name="is_admin" class="w-full border p-2 rounded bg-red-50 font-bold"><option value="0">일반</option><option value="1">시스템 관리자</option></select><small>시스템 관리자는 모든 사업자의 ERP에 접근합니다. 시스템 권한 변경 시 기존 사업자별 ERP 권한이 회수됩니다.</small></div>
                 <div class="mb-6"><label class="block text-sm font-bold">비번 변경</label><input type="password" name="new_password" class="w-full border p-2 rounded"></div>
                 <div class="flex gap-2"><button type="button" onclick="closeEditModal()" class="px-4 py-2 bg-gray-200 rounded font-bold w-1/3">취소</button><button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded font-bold w-2/3">저장</button></div>
             </form>

@@ -51,6 +51,17 @@ def shared(name):
         s = s.replace('<title>', '<title>운영 DB 공유 · ',1)
     return s
 
+def build_portal(target):
+    """Standard upgrade. Never include database credentials, local files or uploads."""
+    with ZipFile(target, 'x', ZIP_DEFLATED) as z:
+        for page in pages:
+            z.write(root/(page+'.php'),'smw/'+page+'.php')
+        for asset in (root/'assets').rglob('*'):
+            if asset.is_file() and asset.suffix in ('.css','.js','.svg'):
+                z.write(asset,'smw/'+asset.relative_to(root).as_posix())
+        z.write(root/'LICENSE','smw/LICENSE')
+
+
 if __name__ == '__main__':
     with ZipFile(sys.argv[1],'x',ZIP_DEFLATED) as z:
         z.writestr('smwww/shared_session.php', bootstrap)
@@ -60,3 +71,5 @@ if __name__ == '__main__':
             if asset.is_file() and asset.suffix in ('.css','.js','.svg'):
                 z.write(asset,'smwww/'+asset.relative_to(root).as_posix())
         z.write(root/'LICENSE','smwww/LICENSE')
+    if len(sys.argv) > 2:
+        build_portal(sys.argv[2])

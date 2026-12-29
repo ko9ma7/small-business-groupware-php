@@ -35,7 +35,7 @@ function smw_preview_setup(mysqli $conn, string $owner, bool $retry): void
             return;
         }
         foreach ($schema as $table=>$ddl) {
-            if (!in_array($table, $tables, true) || in_array($table, ['login_attempts','audit_logs','direct_messages','direct_message_files'], true)) continue;
+            if (str_starts_with($table, 'erp_') || !in_array($table, $tables, true) || in_array($table, ['login_attempts','audit_logs','direct_messages','direct_message_files'], true)) continue;
             smw_preview_copy($conn, $table);
         }
         if (!$conn->query('SELECT id FROM smwtest6_users LIMIT 1')->num_rows) throw new RuntimeException();

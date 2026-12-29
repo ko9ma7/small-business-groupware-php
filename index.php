@@ -42,6 +42,17 @@ require_once 'groupware_shell.php';
 $portal_identity = smw_portal_identity($conn);
 $_SESSION['admin'] = $u_info['is_admin'];
 $is_admin = (int)$u_info['is_admin']; 
+$erp_queue = [];
+try {
+    require_once __DIR__.'/erp_core.php';
+    if ($conn->query("SHOW TABLES LIKE 'erp_events'")->num_rows) {
+        $erp_queue = array_filter(erp_overview($conn,$uid,(new DateTimeImmutable('now',new DateTimeZone('Asia/Seoul')))->format('Y-m-d')),
+            fn($company)=>$company['pending'] || $company['ready']);
+    }
+} catch (Throwable $error) {
+    // The portal remains available before ERP installation.
+    error_log('ERP dashboard #'.$error->getCode());
+}
 $position = htmlspecialchars($u_info['position'] ?? '사원');
 
 require_once __DIR__ . '/approval_workflow.php';
@@ -180,6 +191,16 @@ $today_weekday = $weekday_labels[(int)date('w')];
 
         <div class="dash-layout">
             <div class="dash-column">
+                <?php if ($erp_queue): ?>
+                <section class="dash-panel">
+                    <header><h2>ERP 처리 대기</h2><a href="erp.php">사업 관리</a></header>
+                    <?php foreach ($erp_queue as $org): ?>
+                    <a class="dash-row" href="erp.php?company=<?= (int)$org['id'] ?>&amp;tab=docs&amp;status=<?= $org['pending']?'pending':'approved' ?>">
+                        <span><b><?= smw_h($org['name']) ?></b><small>승인 대기 <?= (int)$org['pending'] ?>건 · 전환·입출고 대기 <?= (int)$org['ready'] ?>건</small></span>
+                    </a>
+                    <?php endforeach; ?>
+                </section>
+                <?php endif; ?>
                 <?php if ($pending_approvals): ?>
                 <section class="dash-panel">
                     <header><h2>결재 대기</h2><a href="approval_list.php">결재함</a></header>
@@ -225,6 +246,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
                             ['task_history.php', 'clock-rotate-left', '업무 기록'],
                             ['approval_draft.php', 'file-signature', '결재 작성'],
                             ['approval_list.php', 'box-archive', '결재함'],
+                            ['erp.php', 'boxes-stacked', '사업 관리 ERP'],
                             ['board.php', 'clipboard-list', '사내 게시판'],
                             ['messenger.php', 'comments', '메신저'],
                             ['address_book.php', 'address-book', '주소록'],
@@ -311,10 +333,26 @@ $today_weekday = $weekday_labels[(int)date('w')];
             document.getElementById('todayToggle').setAttribute('aria-expanded', String(!body.hidden));
         }
 
-        const cEditor = new toastui.Editor({
+        function plainCommentEditor() {
+            const input = document.createElement('textarea');
+            input.setAttribute('aria-label','코멘트 내용');
+            input.placeholder = '편집기를 불러오지 못했습니다. 텍스트로 작성할 수 있습니다.';
+            input.rows = 6;
+            input.style.width = '100%';
+            document.querySelector('#commentEditor').replaceChildren(input);
+            return {
+                setHTML() { input.value = ''; },
+                getHTML() {
+                    const p = document.createElement('p');
+                    p.textContent = input.value.trim();
+                    return p.textContent ? '<p>' + p.innerHTML.replace(/\n/g,'<br>') + '</p>' : '';
+                }
+            };
+        }
+        const cEditor = window.toastui?.Editor ? new toastui.Editor({
             el: document.querySelector('#commentEditor'), height: '200px', initialEditType: 'wysiwyg', toolbarItems: [['bold', 'italic', 'strike'], ['image', 'link']],
             hooks: { addImageBlobHook: async (blob, callback) => { const fd = new FormData(); fd.append('file', blob); fd.append('smw_csrf', <?= json_encode(smw_csrf_token()) ?>); try { const res = await fetch('upload_image.php', {method:'POST', body:fd}).then(r=>r.json()); if(res.success) callback(res.url, 'Image'); } catch(e) {} } }
-        });
+        }) : plainCommentEditor();
 
         let currentTaskId = 0;
         let needsRefresh = false;

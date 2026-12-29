@@ -14,13 +14,15 @@ tables = dict(re.findall(r'CREATE TABLE IF NOT EXISTS (\w+) (\(.*?\) ENGINE=Inno
 if len(tables) != schema.count('CREATE TABLE') or 'users' not in tables:
     raise ValueError('Incomplete schema')
 identifiers = '|'.join(tables)
-sql_table = re.compile(r'\b(FROM|JOIN|INTO|UPDATE|TABLE(?:\s+IF\s+NOT\s+EXISTS)?)\s+(' + identifiers + r')\b', re.I)
+sql_table = re.compile(r'\b(FROM|JOIN|INTO|UPDATE|REFERENCES|TABLE(?:\s+IF\s+NOT\s+EXISTS)?)\s+(' + identifiers + r')\b', re.I)
 qualified = re.compile(r'(?<![\w$])(' + identifiers + r')\.(?=\w|\*)')
 
 def preview_page(name, text):
     # Transform SQL literals before deployment, never runtime values or user input.
     text = sql_table.sub(lambda m: m.group(1) + ' ' + prefix + m.group(2), text)
     text = qualified.sub(lambda m: prefix + m.group(0), text)
+    text = text.replace("SHOW TABLES LIKE 'erp_events'", "SHOW TABLES LIKE 'smwtest6_erp_events'")
+    text = text.replace("SHOW TABLES LIKE 'erp_roles'", "SHOW TABLES LIKE 'smwtest6_erp_roles'")
     if name == 'report_series':
         text = text.replace('DELETE FROM $table WHERE', 'DELETE FROM smwtest6_$table WHERE')
     if sql_table.search(text) or re.search(r'\b(?:FROM|INTO|UPDATE|JOIN|TABLE)\s+\$', text):
@@ -52,6 +54,7 @@ def build(folder):
         definitions = ["<?php\nreturn [\n"]
         for table,columns in tables.items():
             ddl = 'CREATE TABLE IF NOT EXISTS ' + prefix + table + ' ' + columns
+            ddl = sql_table.sub(lambda m: m.group(1) + ' ' + prefix + m.group(2), ddl)
             definitions.append("    '"+table+"' => <<<'DDL'\n"+ddl+"\nDDL,\n")
         write('preview_schema.php',''.join(definitions)+'];\n')
         for asset in (root/'assets').rglob('*'):

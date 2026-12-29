@@ -1,0 +1,85 @@
+.ed-wrap { display:grid; gap:16px; min-width:0; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+.ed-wrap :is(h2,h3,p,form) { margin:0 }
+.ed-head,.ed-actions,.ed-total { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.ed-head { justify-content:space-between; gap:12px }
+.ed-wrap h2 { font-size:20px; letter-spacing:-.035em }
+.ed-wrap h3 { font-size:16px; letter-spacing:-.025em }
+.ed-muted,.ed-wrap small { color:var(--muted); font-size:13px; font-weight:400 }
+.ed-wrap small { display:block; margin-top:3px }
+.ed-count { color:var(--blue); margin-left:6px; font-size:14px }
+.ed-wrap :focus-visible { outline:3px solid #246ace; outline-offset:2px }
+.ed-wrap label { display:grid; gap:6px; color:#32465f; font-size:13px; font-weight:650; min-width:0 }
+.ed-wrap input[type="date"] { appearance:none }
+.ed-wrap textarea { resize:vertical; min-height:70px }
+.ed-table { width:100%; text-align:left; border-collapse:collapse; font-size:14px; table-layout:fixed }
+.ed-table :is(th,td) { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:middle }
+.ed-table th { background:#f4f7fa; font-size:13px; font-weight:650; color:#45576d }
+.ed-table td a { color:var(--blue); font-weight:700; text-underline-offset:3px }
+.ed-table tr:has(:focus-visible),.ed-table tbody tr:hover { background:#f8fbff }
+.ed-num { text-align:right }
+.ed-total { justify-content:flex-end; gap:10px 24px; background:#f0f5fb; padding:14px 16px; border-radius:6px; color:#384b64; font-size:14px }
+.ed-total span { display:inline-flex; gap:10px; align-items:baseline; justify-content:space-between }
+.ed-total strong { font-size:18px; color:#0c4896 }
+.ed-empty { text-align:center; padding:32px 10px; color:var(--muted) }
+.ed-wrap .ed-empty a { color:var(--blue) }
+.ed-note { white-space:pre-line; line-height:1.65 }
+.ed-wrap .erp-panel { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:16px }
+.ed-wrap .erp-btn:disabled { cursor:default; background:#f5f7fa; border-color:#dbe2ea; color:#758398 }
+.ed-filters { display:flex; flex-wrap:wrap; align-items:end; gap:10px }
+.ed-filters label { flex:1 1 120px }
+.ed-filters .ed-keyword { flex:2 1 220px }
+.ed-filters .ed-actions { align-self:end }
+.ed-fields { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.ed-pair { display:grid; gap:6px; align-content:start; min-width:0; line-height:1.55 }
+.ed-pair dt { color:var(--muted); font-size:13px }
+.ed-pair dd { margin:0; font-weight:650 }
+.ed-sheet dl { display:grid; gap:10px 16px; grid-template-columns:repeat(4,minmax(0,1fr)); margin:0 }
+.ed-sheet h2 { font-size:22px }
+.ed-status { display:inline-block; padding:4px 7px; border-radius:4px; font-weight:650; color:#39516a; background:#eff2f5; font-size:13px }
+.ed-ok { color:#046447; background:#e2f5ec }
+.ed-open { color:#935100; background:#fff1d9 }
+.ed-warn { color:#a42336; background:#fff0f1 }
+.ed-stage { display:flex; flex-wrap:wrap; align-items:center; gap:9px }
+.ed-page { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:center }
+@media screen and (max-width:760px) {
+    .ed-wrap .erp-panel { padding:14px }
+    .ed-fields { grid-template-columns:1fr }
+    .ed-sheet dl { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .ed-sheet h2 { font-size:19px }
+    .ed-table, .ed-table tbody { display:block }
+    .ed-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+    .ed-table tr { display:grid; gap:6px; border-top:1px solid var(--line); padding:14px 0 }
+    .ed-table td { display:grid; align-items:baseline; gap:8px; grid-template-columns:78px minmax(0,1fr); padding:0; border:0; text-align:right }
+    .ed-table td > :is(a,span) { justify-self:end }
+    .ed-table td::before { content:attr(data-label); text-align:left; font-size:13px; color:var(--muted) }
+    .ed-total { display:grid; justify-content:stretch; padding:12px }
+    .ed-wrap .erp-btn { min-height:44px }
+    .ed-wrap :is(input,select,textarea) { font-size:16px }
+}
+@media print {
+    body:has(.ed-sheet) :not(:has(.ed-sheet),.ed-sheet,.ed-sheet *) { display:none !important }
+    body:has(.ed-sheet),body:has(.ed-sheet) :has(.ed-sheet),.ed-wrap .ed-sheet { display:block !important; background:white !important; margin:0 !important; border:none !important; padding:0 !important; width:auto !important; max-width:none !important; box-shadow:none !important }
+    .ed-sheet .ed-table { display:table; margin:18pt 0 }
+    .ed-sheet .ed-table tr,.ed-sheet .ed-total,.ed-sheet dl { break-inside:avoid }
+    .ed-sheet .ed-table :is(th,td) { padding:8pt 5pt; font-size:10pt }
+    .ed-sheet .ed-head,.ed-sheet dl { margin-bottom:14pt }
+    .ed-sheet .ed-total { border-block:1px solid #999; margin-bottom:14pt }
+}
+.ed-wrap .ed-rate { display:flex; align-items:center; gap:10px; white-space:nowrap }
+.ed-wrap .ed-rate select { width:auto }
+.ed-line { display:grid; grid-template-columns:minmax(140px,2.5fr) minmax(100px,.8fr) minmax(130px,1fr) minmax(140px,1fr) auto; align-items:end; gap:10px; padding:12px 0; border-block-start:1px solid var(--line) }
+.ed-line strong { display:block; min-height:42px; padding-top:10px }
+.ed-line input { text-align:right }
+.ed-reason summary { display:list-item; cursor:pointer; color:#a42336; padding:10px 6px; font-weight:600 }
+.ed-reason form { display:flex; gap:8px; flex-wrap:wrap; align-items:end }
+.ed-reason label { flex:1 1 160px }
+.ed-payment { display:grid; align-items:center; grid-template-columns:minmax(110px,1fr) minmax(130px,1fr) 2fr minmax(100px,auto); gap:16px; border-top:1px solid var(--line); padding-top:10px }
+.ed-note.ed-warn { padding:12px; border-radius:6px }
+@media screen and (max-width:800px) {
+    .ed-line,.ed-payment { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+    .ed-line > :first-child,.ed-payment .ed-reason[open] { grid-column:1 / -1 }
+    .ed-line .ed-num { display:flex; gap:5px; flex-wrap:wrap; text-align:left; align-items:center }
+    .ed-line strong { display:inline; min-height:auto; padding-top:0 }
+    .ed-line .erp-btn { justify-self:end }
+    .ed-rate select { min-height:44px }
+}

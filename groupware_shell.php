@@ -6,7 +6,7 @@ if (!function_exists('smw_render_shell_header')) {
         $page = basename((string)($_SERVER['PHP_SELF'] ?? ''));
         if ($active === '') {
             $map = [
-                'index.php' => 'dashboard', 'daily.php' => 'daily', 'task_history.php' => 'daily',
+                'erp.php' => 'erp', 'index.php' => 'dashboard', 'daily.php' => 'daily', 'task_history.php' => 'daily',
                 'weekly_presentation.php' => 'weekly', 'approval_draft.php' => 'approval',
                 'approval_list.php' => 'approval', 'approval_process.php' => 'approval',
                 'board.php' => 'board', 'address_book.php' => 'people', 'profile.php' => 'profile',
@@ -17,7 +17,7 @@ if (!function_exists('smw_render_shell_header')) {
         }
         if ($isAdmin === null) $isAdmin = (int)($_SESSION['admin'] ?? 0) === 1;
         $labels = [
-            'dashboard' => '통합 대시보드', 'daily' => '일일 업무 관리', 'weekly' => '주간 업무 보고',
+            'erp' => '사업 관리 ERP', 'dashboard' => '통합 대시보드', 'daily' => '일일 업무 관리', 'weekly' => '주간 업무 보고',
             'approval' => '전자결재', 'board' => '사내 게시판', 'people' => '임직원 주소록',
             'profile' => '내 정보', 'admin' => '시스템 관리', 'organization' => '회사·사업부 관리', 'schedule' => '사내 일정',
             'audit' => '관리 변경 이력', 'messenger' => '사내 메신저',
@@ -43,6 +43,7 @@ if (!function_exists('smw_render_shell_header')) {
             ['daily', 'daily.php', 'fa-pen-to-square', '일일 업무'],
             ['weekly', 'weekly_presentation.php', 'fa-chart-column', '주간 보고'],
             ['approval', 'approval_list.php', 'fa-file-signature', '전자결재'],
+            ['erp', 'erp.php', 'fa-boxes-stacked', 'ERP'],
             ['board', 'board.php', 'fa-clipboard-list', '게시판'],
             ['messenger', 'messenger.php', 'fa-comments', '메신저'],
             ['people', 'address_book.php', 'fa-address-book', '주소록'],
