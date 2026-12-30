@@ -7,7 +7,7 @@ root = Path(__file__).resolve().parents[1]
 lab = root / 'tools' / 'lab'
 pages = """
 address_book admin approval_draft approval_list approval_process approval_workflow
-audit_log board business_setup daily erp erp_core erp_schema erp_actions erp_documents erp_catalog erp_reports export_excel form_admin form_helpers groupware_shell index
+audit_log board business_setup daily erp erp_core erp_schema erp_actions erp_documents erp_catalog erp_reports erp_workspace erp_review export_excel form_admin form_helpers groupware_shell index
 login logout messenger messenger_api organization_admin profile quick_report
 report_helpers report_periods report_preset_api report_series schedule schedule_helpers
 security series_actions series_dialog smw_extensions spellcheck_helpers spellcheck_api task_comment_api

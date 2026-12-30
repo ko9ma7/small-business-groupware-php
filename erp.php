@@ -7,6 +7,8 @@ if (empty($_SESSION['uid'])) { header('Location: login.php'); exit; }
 require_once __DIR__ . '/groupware_shell.php';
 require_once __DIR__ . '/erp_actions.php';
 require_once __DIR__ . '/erp_reports.php';
+require_once __DIR__ . '/erp_workspace.php';
+require_once __DIR__ . '/erp_review.php';
 require_once __DIR__ . '/erp_catalog.php';
 require_once __DIR__ . '/erp_documents.php';
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
@@ -34,7 +36,7 @@ $admin = (int)$user['is_admin'] === 1;
 $notice = $error = $stop = '';
 $cid = 0;
 $tab = 'home';
-$tabs = ['home'=>'현황','docs'=>'거래 문서','partners'=>'거래처','items'=>'품목','stock'=>'재고','balances'=>'수금·지급'];
+$tabs = ['home'=>'업무 현황','docs'=>'거래 문서','partners'=>'거래처','items'=>'품목','stock'=>'재고','balances'=>'수금·지급'];
 $companies = [];
 $old = [];
 $today = date('Y-m-d');
@@ -58,6 +60,7 @@ try {
     if (!$post && !isset($_GET['csv'])) $_SESSION['erp_company'][$uid] = $cid;
     $manage = $admin || $company['access_level']==='manage';
     $write = $manage || $company['access_level']==='write';
+    if ($manage) $tabs['review']='월 마감 검토';
     if ($manage) $tabs['history']='처리 이력';
     if ($admin) $tabs['access']='권한·마감';
     $tab = erp_text($_GET,'tab',18) ?: 'home';
@@ -90,6 +93,7 @@ try {
     $conn->begin_transaction(MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT);
     $v = erp_load($conn,compact('company','tab','uid','write','manage','admin','today','old'),$_GET);
     if ($admin && $tab==='home' && count($companies)>1) $v['overview']=erp_overview($conn,$uid,$today);
+    if ($post || !isset($_GET['csv'])) $finder = erp_finder($conn,$v,$tabs);
     $conn->commit();
     if (!$post && isset($_GET['csv'])) erp_csv($v);
 } catch (DomainException $e) {
@@ -109,53 +113,49 @@ $asset = $tab==='docs' ? 'documents' : (in_array($tab,['access','partners','item
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= smw_h($tabs[$tab]??'사업 관리') ?> · ERP</title>
-<link rel="stylesheet" href="assets/groupware-shell.css?v=8">
-<link rel="stylesheet" href="assets/erp.css?v=8">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=81">
+<link rel="stylesheet" href="assets/erp.css?v=81">
 <?php if ($asset): ?>
-<link rel="stylesheet" href="assets/erp-<?= $asset ?>.css?v=8">
-<script src="assets/erp-<?= $asset ?>.js?v=8" defer></script>
+<link rel="stylesheet" href="assets/erp-<?= $asset ?>.css?v=81">
+<script src="assets/erp-<?= $asset ?>.js?v=81" defer></script>
 <?php endif; ?>
+<link rel="stylesheet" href="assets/erp-workspace.css?v=81">
+<link rel="stylesheet" href="assets/erp-finder.css?v=81">
+<?php if ($tab==='review'): ?><link rel="stylesheet" href="assets/erp-review.css?v=81"><?php endif; ?>
+<script defer src="assets/erp-workspace.js?v=81"></script>
+<script defer src="assets/erp-finder.js?v=81"></script>
 </head>
 <body class="gw-body">
 <a class="gw-skip-link" href="#erp">본문으로 이동</a>
 <?php smw_render_shell_header('erp','사업 관리 ERP',$admin,$user['nickname']); ?>
-<main class="erp-app" id="erp">
 <?php if ($stop): ?>
+<main class="erp-app" id="erp">
 <section class="erp-panel"><h1>사업 관리 ERP</h1><p role="alert"><?= smw_h($stop) ?></p>
 <div class="erp-row"><a class="erp-btn" href="index.php">대시보드</a>
 <?php if ($companies): ?><a class="erp-btn" href="erp.php">ERP 현황</a><?php endif; ?>
 <?php if ($admin): ?><a class="erp-btn primary" href="organization_admin.php?tab=companies">사업자 관리</a><?php endif; ?></div></section>
-<?php else: ?>
-<div class="no-print erp-top">
-<div class="erp-row"><h1>사업 관리</h1><span class="erp-tag"><?= smw_h(erp_roles()[$company['access_level']]) ?></span></div>
-<form method="get" class="erp-row">
-<input type="hidden" name="tab" value="<?= smw_h($tab) ?>">
-<label for="erp-company">사업자</label>
-<select id="erp-company" name="company" autocomplete="off">
-<?php foreach ($companies as $org): ?><option value="<?= (int)$org['id'] ?>" <?= $org['id']==$cid?'selected':'' ?>><?= smw_h($org['name'].' · '.$org['code']) ?></option><?php endforeach; ?>
-</select>
-<?php if (count($companies)>1): ?><button class="erp-btn">전환</button><?php endif; ?>
-</form></div>
-<nav class="erp-tabs no-print" aria-label="ERP 업무">
-<?php foreach ($tabs as $key=>$text): ?><a href="<?= smw_h(erp_url($key)) ?>" <?= $key===$tab?'aria-current="page"':'' ?>><?= $text ?></a><?php endforeach; ?>
-</nav>
+</main>
+<?php else: erp_workspace($v,$tabs,$companies,$finder); ?>
 <?php if ($error || $notice): ?><div class="no-print erp-message <?= $error?'bad':'' ?>" role="<?= $error?'alert':'status' ?>"><?= smw_h($error ?: $notice) ?></div><?php endif; ?>
 <?php
 if ($tab==='docs') erp_documents($v);
 elseif ($tab==='home') erp_home($v);
 elseif ($tab==='balances') erp_balances($v);
+elseif ($tab==='review') erp_review($v);
 elseif ($tab==='history') erp_history($v);
 else {
-    if ($tab==='access') erp_policy_form($v);
+    if ($tab==='access') { erp_readiness($v); erp_policy_form($v); }
+    if ($tab==='stock') erp_replenish($v);
     erp_catalog($v);
 }
-if (!in_array($tab,['home','access'],true) && !isset($_GET['id']) && !isset($_GET['edit']) && !isset($_GET['new'])):
+if (!in_array($tab,['home','access','review'],true) && !isset($_GET['id']) && !isset($_GET['edit']) && !isset($_GET['new'])):
     $params = ['csv'=>1];
     if ($tab==='stock' && !empty($_GET['item_id'])) $params['item_id']=(int)$_GET['item_id'];
 ?>
 <div class="erp-row no-print"><a class="erp-btn" href="<?= smw_h(erp_url($tab,$params)) ?>"><?= smw_h($tab==='balances'?'미정산 거래':$tabs[$tab]) ?> <?= in_array($tab,['history','stock'])?'최근 500건':'전체' ?> CSV 저장</a></div>
-<?php endif; if ($tab==='balances') erp_cash($v); endif; ?>
-</main>
+<?php endif; if ($tab==='balances') erp_cash($v); ?>
+</main></div>
+<?php endif; ?>
 <script>
 (() => {
     const select = document.querySelector('#erp-company');

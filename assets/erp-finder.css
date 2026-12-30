@@ -1,0 +1,45 @@
+.ef-dialog {
+    width:min(630px,calc(100% - 30px)); max-width:none;
+    max-height:min(720px,88vh); max-height:min(720px,88dvh);
+    margin:auto; padding:0; border:0; border-radius:14px;
+    background:#fff; color:#152942; box-shadow:0 20px 70px #071b3640;
+    font:inherit; line-height:1.5; overflow:hidden; overflow-wrap:anywhere;
+}
+.ef-dialog[open] { display:flex; flex-direction:column }
+.ef-dialog::backdrop { background:rgba(13,31,53,.53) }
+body:has(.ef-dialog[open]) { overflow:hidden }
+.ef-dialog header { display:flex; align-items:center; justify-content:space-between; padding:10px 12px 6px 20px; flex:none }
+.ef-dialog label { font-size:18px; font-weight:700; letter-spacing:-.025em }
+.ef-dialog button { background:none; border:none; font:inherit; font-weight:600; color:#415c78; cursor:pointer; border-radius:7px; min-height:44px; min-width:44px }
+.ef-dialog button:hover { background:#eef4fb }
+.ef-dialog :focus-visible { outline:2px solid #1759b7; outline-offset:-2px }
+.ef-dialog input { color:inherit; border:1px solid #96aac3; border-radius:7px; background:#fff; padding:12px 14px; margin:0 20px; flex:none; font:inherit; font-size:16px; line-height:1.4; min-width:0 }
+.ef-dialog input::placeholder { color:#52667c; opacity:1 }
+.ef-status { color:#52667c; padding:8px 20px 10px; font-size:13px; flex:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.ef-results { overflow-y:auto; overscroll-behavior:contain; border-top:1px solid #e1e8ef; padding:0 8px 8px; min-height:0 }
+.ef-results h3 { margin:0; padding:13px 12px 5px; font-size:13px; font-weight:700; color:#1759b7 }
+.ef-row { display:flex; align-items:center; gap:4px; padding-right:4px; border-radius:8px }
+.ef-row a { flex:1; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; color:inherit; text-decoration:none; min-height:46px; border-radius:8px; min-width:0; font-weight:650 }
+.ef-row:hover,.ef-row:focus-within { background:#edf4ff }
+.ef-name { min-width:0; font-size:15px }
+.ef-name small { display:block; font-size:13px; color:#52667c; font-weight:400 }
+.ef-type { color:#52667c; font-size:12px; font-weight:500; flex:none; max-width:30% }
+.ef-dialog .ef-star { font-family:"Segoe UI Symbol","Apple Symbols",sans-serif; font-size:21px; font-weight:400; line-height:1; color:#536c86 }
+.ef-dialog .ef-star[aria-pressed=true] { color:#a46608 }
+.ef-dialog .ef-star:hover { background:#f8e9cc; color:#864e07 }
+.ef-more { width:100% }
+.ef-empty { margin:0; padding:26px 12px; text-align:center; color:#52667c }
+.ef-dialog footer { display:flex; justify-content:space-between; gap:6px; padding:12px 20px; font-size:12px; color:#50647a; background:#f5f8fc; border-top:1px solid #e1e8ef; flex:none }
+@media (max-width:600px) {
+    .ef-dialog { width:calc(100% - 16px); margin:12px auto auto; max-height:calc(100dvh - 24px); border-radius:11px }
+    .ef-dialog header { padding:6px 8px 5px 14px }
+    .ef-dialog input { margin:0 13px; padding:10px }
+    .ef-status,.ef-dialog footer { padding:8px 14px }
+    .ef-row a { padding:9px 6px }
+    .ef-dialog footer span { display:none }
+}
+@media (max-height:380px) {
+    .ef-dialog header { padding-top:0; padding-bottom:0 }
+    .ef-dialog footer { display:none }
+}
+@media print { .ef-dialog[open] { display:none } }

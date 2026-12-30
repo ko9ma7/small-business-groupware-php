@@ -23,7 +23,7 @@
 .ed-empty { text-align:center; padding:32px 10px; color:var(--muted) }
 .ed-wrap .ed-empty a { color:var(--blue) }
 .ed-note { white-space:pre-line; line-height:1.65 }
-.ed-wrap .erp-panel { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:16px }
+.ed-wrap .erp-panel { word-break:keep-all; min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:16px }
 .ed-wrap .erp-btn:disabled { cursor:default; background:#f5f7fa; border-color:#dbe2ea; color:#758398 }
 .ed-filters { display:flex; flex-wrap:wrap; align-items:end; gap:10px }
 .ed-filters label { flex:1 1 120px }
@@ -82,4 +82,55 @@
     .ed-line strong { display:inline; min-height:auto; padding-top:0 }
     .ed-line .erp-btn { justify-self:end }
     .ed-rate select { min-height:44px }
+}
+
+.ed-saved,.ed-selection,.ed-saved form,.ed-period>div { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.ed-saved { justify-content:space-between; border-bottom:1px solid var(--line); padding-bottom:12px }
+.ed-saved .ed-actions { flex:1 1 300px; min-width:0 }
+.ed-saved select { flex:1 1 140px; max-width:280px }
+.ed-link { cursor:pointer; color:var(--blue); border:0; min-height:40px; background:none; padding:6px; font-weight:650 }
+.ed-link:disabled { color:var(--muted); cursor:default; opacity:.7 }
+.ed-link:not(:disabled):hover { text-decoration:underline }
+.ed-saved form { flex:1 0 100%; align-items:end; padding:12px; background:#f5f8fc; border-radius:6px }
+.ed-saved form label { flex:1 1 150px; max-width:360px }
+.ed-saved [role=status]:empty { display:none }
+.ed-period { flex-basis:100% }
+.ed-period summary { color:var(--blue); cursor:pointer; padding:6px 0; font-weight:600; font-size:13px; width:max-content }
+.ed-period>div { flex-basis:100%; order:1; align-items:end; background:#f5f8fc; border-radius:6px; padding:12px }
+.ed-period>div label { flex:1 1 160px }
+.ed-selection { padding:7px 10px; background:#f1f5fa; border-radius:6px; color:var(--muted); font-size:13px }
+.ed-selection label { display:inline-flex; align-items:center; min-height:40px; cursor:pointer }
+.ed-selection output { font-weight:600; flex:1 1 220px }
+.ed-selection:has(input:checked,input:indeterminate) { background:#e7f1ff; color:#13478d }
+.ed-selection .erp-btn { min-height:36px; font-size:13px; padding:5px 10px }
+.ed-ledger input[type=checkbox] { accent-color:var(--blue); cursor:pointer; margin:0; width:18px; height:18px; min-height:0 }
+.ed-results .ed-tick { width:48px; text-align:center }
+.ed-results tr:has(input:checked) { background:#edf5ff }
+.ed-flow,.ed-guide { word-break:keep-all; padding:16px; border:1px solid #cfdef2; border-radius:8px; background:#f4f8fe; color:#234d78 }
+.ed-flow ol { display:flex; flex-wrap:wrap; align-items:center; list-style:none; padding:0; margin:0 0 8px; gap:8px }
+.ed-flow li { display:flex; align-items:center; gap:6px; font-size:13px; font-weight:650; color:var(--muted) }
+.ed-flow li:not(:last-child)::after { content:""; width:24px; height:1px; background:#b8cbe0; margin:0 4px }
+.ed-flow li span { border-radius:50%; min-width:23px; line-height:23px; text-align:center; background:#e4ecf7 }
+.ed-flow .ed-done span { color:#036149; background:#d2f4e7 }
+.ed-flow [aria-current] { color:var(--blue) }
+.ed-flow [aria-current] span { color:white; background:var(--blue) }
+@media screen and (max-width:760px) {
+    .ed-results .ed-tick { width:auto; align-items:center; min-height:36px }
+    .ed-tick input { justify-self:end }
+    .ed-results tr { padding:8px }
+    .ed-filters .ed-keyword { flex:1 1 140px }
+    .ed-filters label:nth-of-type(3) { flex-basis:100% }
+    .ed-filters .ed-actions { margin-left:auto }
+    .ed-flow li:not(:last-child)::after { content:none }
+    .ed-flow { padding:14px 10px }
+    .ed-flow ol { flex-wrap:nowrap; align-items:flex-start; gap:2px; margin-bottom:12px }
+    .ed-flow li { flex:1 1 0; flex-direction:column; text-align:center; font-size:12px; line-height:1.35 }
+    .ed-flow li span { display:block }
+    .ed-selection output { order:2; flex-basis:100% }
+    .ed-selection { justify-content:space-between }
+    .ed-selection .erp-btn { min-height:40px }
+    .ed-saved .ed-actions { flex-basis:100% }
+    .ed-saved .ed-link { font-size:13px }
+    .ed-period summary { padding:10px 0 }
+    .ed-saved select { flex-basis:120px; max-width:none }
 }

@@ -51,38 +51,18 @@ function erp_home(array $v): void
     $today = $v['today'];
     $yearMonth = substr($today,0,7);
     $totals = erp_totals(erp_unpaid($v['docs']),$today);
-    $pending = $ready = $months = [];
+    $months = [];
     for ($i=5; $i>=0; $i--) $months[date('Y-m',strtotime($yearMonth.'-01 -'.$i.' months'))] = ['sale'=>0,'purchase'=>0];
     foreach ($v['docs'] as $d) {
-        if ($d['status']==='posted') {
-            $month = substr($d['posted_date'],0,7);
-            if (isset($months[$month])) $months[$month][$d['kind']] += (int)$d['total'];
-        }
-        if ($d['status']==='pending') $pending[] = $d;
-        if ($d['status']==='approved') $ready[] = $d;
+        if ($d['status']!=='posted') continue;
+        $key = substr($d['posted_date'],0,7);
+        if (isset($months[$key])) $months[$key][$d['kind']] += (int)$d['total'];
     }
-    $low = array_filter($v['items'],fn($i)=>$i['active'] && $i['tracked'] && $i['stock']<=$i['min_stock']);
+    $stock = erp_forecast($v['items'],$v['planned']);
+    $low = array_filter($stock,fn($i)=>$i['short']>0);
     $month = $months[$yearMonth];
     $max = max(1,max(array_column($months,'sale')),max(array_column($months,'purchase')));
-    ?>
-    <div class="erp-top">
-        <h2><?= (int)substr($today,5,2) ?>월 거래 현황</h2>
-        <?php if ($v['write']): ?><div class="erp-row">
-            <?php foreach (erp_kinds() as $kind=>$name): ?><a class="erp-btn <?= $kind==='quote'?'primary':'' ?>" href="<?= smw_h(erp_url('docs',['new'=>$kind])) ?>">+ <?= $name ?> 작성</a><?php endforeach; ?>
-        </div><?php endif; ?>
-    </div>
-    <?php if (!$v['docs'] && $v['write']): ?>
-    <section class="erp-panel erp-start">
-        <h3>첫 거래 준비</h3>
-        <div class="erp-row">
-        <?php if ($v['admin']): ?><a href="<?= smw_h(erp_url('access')) ?>">직원 권한과 본인 승인 설정</a><?php endif; ?>
-        <a href="<?= smw_h(erp_url('partners')) ?>">거래처 <?= count($v['partners']) ?>곳</a>
-        <a href="<?= smw_h(erp_url('items')) ?>">품목 <?= count($v['items']) ?>개</a>
-        <?php if ($v['manage']): ?><a href="<?= smw_h(erp_url('stock')) ?>">기초 재고 입력</a><?php endif; ?>
-        </div>
-        <p>기존 재고는 재고 조정으로 한 번만 입력하세요. 승인된 발주를 입고하면 해당 수량이 자동 반영됩니다.</p>
-    </section>
-    <?php endif;
+    if (!$v['docs'] && $v['write']) erp_starter($v);
     erp_metrics([
         ['이번 달 매출',$month['sale'],erp_url('docs',['kind'=>'sale','status'=>'posted','month'=>$yearMonth]),'출고 확정 · 세액 포함'],
         ['이번 달 매입',$month['purchase'],erp_url('docs',['kind'=>'purchase','status'=>'posted','month'=>$yearMonth]),'입고 확정 · 세액 포함'],
@@ -90,6 +70,37 @@ function erp_home(array $v): void
         ['지급할 금액',$totals['purchase'],erp_url('balances',['kind'=>'purchase']),'기한 경과 '.number_format($totals['late_purchase']).'원']
     ]);
     ?>
+    <div class="ew-columns">
+        <?php erp_inbox($v); ?>
+        <div class="ew-side">
+            <section class="erp-panel">
+                <div class="erp-top"><h2>매출·매입 추이</h2><span class="erp-muted">최근 6개월</span></div>
+                <div class="ew-legend"><i></i> 매출 <i></i> 매입</div>
+                <div class="ew-bars">
+                    <?php foreach ($months as $key=>$values): ?>
+                    <a href="<?= smw_h(erp_url('docs',['status'=>'posted','month'=>$key])) ?>" aria-label="<?= $key ?> 매출 <?= number_format($values['sale']) ?>원 매입 <?= number_format($values['purchase']) ?>원">
+                        <span><?php foreach ($values as $kind=>$amount): ?><i style="height:<?= $amount?max(2,round(100*$amount/$max,1)):0 ?>%"></i><?php endforeach; ?></span>
+                        <?= (int)substr($key,5,2) ?>월
+                        <em><?= $key ?><br>매출 <?= number_format($values['sale']) ?>원<br>매입 <?= number_format($values['purchase']) ?>원</em>
+                    </a>
+                    <?php endforeach; ?>
+                </div>
+                <details class="ew-values"><summary>월별 금액 보기</summary>
+                <table class="erp-table"><thead><tr><th>확정월</th><th>매출</th><th>매입</th></tr></thead>
+                <tbody><?php foreach (array_reverse($months,true) as $key=>$values): ?><tr><th><?= $key ?></th>
+                <?php foreach($values as $value): ?><td><?= number_format($value) ?>원</td><?php endforeach; ?></tr><?php endforeach; ?></tbody></table></details>
+            </section>
+            <section class="erp-panel">
+                <div class="erp-top"><h2>보충 필요 <small><?= count($low) ?>품목</small></h2><a href="<?= smw_h(erp_url('stock')) ?>#replenish">재고 검토</a></div>
+                <?php if (!$low): ?><p class="erp-muted"><?= !$stock?'등록된 재고 관리 품목이 없습니다.':'예상 재고가 안전 재고보다 적은 품목이 없습니다.' ?></p><?php endif; ?>
+                <?php foreach(array_slice($low,0,3) as $i): ?>
+                <a class="erp-line" href="<?= smw_h(erp_url('stock',['item_id'=>$i['id']])) ?>#replenish">
+                    <span><?= smw_h($i['name']) ?><small>예상 <?= number_format($i['expected']) ?> · 기준 <?= number_format($i['min_stock']) ?></small></span>
+                    <b class="erp-late"><?= number_format($i['short']).smw_h($i['unit']) ?> 부족</b>
+                </a><?php endforeach; ?>
+            </section>
+        </div>
+    </div>
     <?php if (!empty($v['overview'])): ?>
     <section class="erp-panel erp-overview">
         <div class="erp-top"><h2>사업자별 비교</h2><span class="erp-muted">사용 중인 전체 사업자 · 관리자 전용</span></div>
@@ -99,7 +110,14 @@ function erp_home(array $v): void
             <tbody>
             <?php foreach ($v['overview'] as $row): ?>
             <tr><th scope="row"><a href="erp.php?company=<?= (int)$row['id'] ?>"><?= smw_h($row['name'].' · '.$row['code']) ?></a></th>
-            <?php foreach (['sale'=>'매출','purchase'=>'매입','receivable'=>'미수금','payable'=>'미지급금'] as $field=>$label): ?><td data-label="<?= $label ?>"><?= number_format($row[$field]) ?>원</td><?php endforeach; ?>
+            <?php foreach (['sale'=>'매출','purchase'=>'매입','receivable'=>'미수금','payable'=>'미지급금'] as $field=>$label):
+                $query = in_array($field,['sale','purchase'],true)
+                    ? ['tab'=>'docs','status'=>'posted','kind'=>$field,'month'=>$yearMonth]
+                    : ['tab'=>'balances','kind'=>$field==='receivable'?'sale':'purchase'];
+                $url = 'erp.php?'.http_build_query(['company'=>$row['id']]+$query);
+                ?>
+                <td data-label="<?= $label ?>"><a href="<?= smw_h($url) ?>" aria-label="<?= smw_h($row['name'].' '.$label.' '.number_format($row[$field]).'원') ?>"><?= number_format($row[$field]) ?>원</a></td>
+            <?php endforeach; ?>
             <td data-label="승인 대기"><a href="erp.php?company=<?= (int)$row['id'] ?>&amp;tab=docs&amp;status=pending"><?= (int)$row['pending'] ?>건</a></td></tr>
             <?php endforeach; ?>
             </tbody>
@@ -107,38 +125,6 @@ function erp_home(array $v): void
         </div>
     </section>
     <?php endif; ?>
-    <div class="erp-grid">
-        <section class="erp-panel">
-            <div class="erp-top"><h2>월별 매출·매입</h2><span class="erp-muted">확정일 기준 · 원</span></div>
-            <table class="erp-table erp-trend"><thead><tr><th>월</th><th>매출</th><th>매입</th></tr></thead><tbody>
-            <?php foreach (array_reverse($months,true) as $key=>$values): ?>
-            <tr><th scope="row"><?= substr($key,2,2).'.'.substr($key,5,2) ?></th>
-            <?php foreach ($values as $kind=>$value): ?><td><?= number_format($value) ?><i class="<?= $kind ?>" style="width:<?= round(100*$value/$max,2) ?>%"></i></td><?php endforeach; ?></tr>
-            <?php endforeach; ?>
-            </tbody></table>
-        </section>
-        <section class="erp-panel">
-            <div class="erp-top"><h2>안전 재고 이하 · <?= count($low) ?>건</h2><a href="<?= smw_h(erp_url('items')) ?>">품목 대장</a></div>
-            <?php if (!$low): ?><p class="erp-muted">안전 재고 이하인 품목이 없습니다.</p><?php endif; ?>
-            <?php foreach (array_slice($low,0,6) as $i): ?>
-            <a class="erp-line" href="<?= smw_h(erp_url('stock',['item_id'=>$i['id']])) ?>">
-                <span><?= smw_h($i['name']) ?><small><?= smw_h($i['code'].' · '.$i['spec']) ?></small></span>
-                <b class="erp-late"><?= number_format($i['stock']).smw_h($i['unit']) ?><small>기준 <?= number_format($i['min_stock']) ?></small></b>
-            </a><?php endforeach; ?>
-        </section>
-        <?php foreach (['pending'=>['승인 대기',$pending], 'approved'=>['전환·입출고 대기',$ready]] as $state=>[$label,$rows]):
-            usort($rows,fn($a,$b)=>strcmp($a['due_date'],$b['due_date'])); ?>
-        <section class="erp-panel">
-            <div class="erp-top"><h2><?= $label ?> · <?= count($rows) ?>건</h2><a href="<?= smw_h(erp_url('docs',['status'=>$state])) ?>">전체 보기</a></div>
-            <?php if (!$rows): ?><p class="erp-muted">대기 중인 문서가 없습니다.</p><?php endif; ?>
-            <?php foreach (array_slice($rows,0,5) as $d): ?>
-            <a class="erp-line" href="<?= smw_h(erp_url('docs',['id'=>$d['id']])) ?>">
-                <span><?= smw_h($d['title']) ?><small><?= erp_kinds()[$d['kind']].' · '.smw_h($d['partner_name']) ?></small></span>
-                <b><?= number_format($d['total']) ?>원<small><?= $d['due_date'] ?>까지</small></b>
-            </a><?php endforeach; ?>
-        </section>
-        <?php endforeach; ?>
-    </div>
     <?php
 }
 
@@ -185,7 +171,7 @@ function erp_cash(array $v): void
         if (!$p['cancelled']) $amounts[$v['docs'][$p['doc_id']]['kind']] += (int)$p['amount'];
     }
     ?>
-    <section class="erp-panel">
+    <section class="erp-panel" id="cash-history">
         <div class="erp-top">
             <h2>월별 수금·지급 내역</h2>
             <form method="get" class="erp-row">

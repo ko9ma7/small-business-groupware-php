@@ -130,8 +130,8 @@ function erp_master_list(array $v): void
                 $tracked = !$partner && $row['tracked'];
                 $low = $tracked && $row['active'] && $row['stock'] <= $row['min_stock'];
                 ?>
-                <tr data-state="<?= $row['active'] ? 'active' : 'inactive' ?><?= $low ? ' low' : '' ?><?= !$partner && !$tracked ? ' service' : '' ?>">
-                    <th scope="row"><?= smw_h($row['name']) ?><small><?= smw_h($row['code']) ?></small></th>
+                <tr id="entry-<?= (int)$row['id'] ?>" data-state="<?= $row['active'] ? 'active' : 'inactive' ?><?= $low ? ' low' : '' ?><?= !$partner && !$tracked ? ' service' : '' ?>">
+                    <th scope="row"><?php if ($partner): ?><a href="<?= smw_h(erp_url('docs',['partner_id'=>$row['id']])) ?>"><?= smw_h($row['name']) ?></a><?php else: ?><?= smw_h($row['name']) ?><?php endif; ?><small><?= smw_h($row['code']) ?></small></th>
                     <?php if ($partner): ?>
                         <td data-label="사업자번호"><?= smw_h($row['biz_no'] ?: '—') ?></td>
                         <td data-label="담당자 / 연락처"><?= smw_h($row['contact'] ?: '—') ?><small><?= smw_h($row['phone']) ?></small><small><?= smw_h($row['email']) ?></small></td>
@@ -168,7 +168,7 @@ function erp_stock_ledger(array $v): void
     $items = array_filter($v['items'], fn($item) => $item['tracked']);
     $item = $items[$id] ?? null;
     ?>
-    <section class="erp-panel ec-stock">
+    <section class="erp-panel ec-stock" id="stock-item">
         <h2>품목별 재고</h2>
         <?php if (!$items): ?>
             <p class="erp-muted">재고 관리 대상으로 등록된 품목이 없습니다.</p>
@@ -266,8 +266,8 @@ function erp_team_access(array $v): void
     $roles = erp_roles();
     unset($roles['admin']);
     ?>
-    <section class="erp-panel ec-list">
-        <?php erp_catalog_heading('회사별 ERP 권한', '이름·아이디', ['assigned'=>'소속 직원', 'unassigned'=>'미소속']); ?>
+    <section class="erp-panel ec-list" id="erp-team">
+        <?php erp_catalog_heading('사업자별 ERP 권한', '이름·아이디', ['assigned'=>'소속 직원', 'missing'=>'권한 미지정', 'unassigned'=>'미소속']); ?>
         <p class="erp-muted">현재 선택한 회사의 권한만 변경합니다. <a href="organization_admin.php">조직 관리</a>에서 회사 소속을 먼저 지정하세요.</p>
         <dl class="ec-roles">
             <div><dt>조회</dt><dd>거래 금액·재고 조회, 인쇄 및 CSV 저장</dd></div>
@@ -283,7 +283,7 @@ function erp_team_access(array $v): void
                 $role = $u['role'] ?: 'none';
                 $assigned = (bool)$u['assigned'];
                 ?>
-                <tr data-state="<?= $assigned ? 'assigned' : 'unassigned' ?>">
+                <tr data-state="<?= $assigned ? 'assigned' : 'unassigned' ?><?= $assigned && !$u['is_admin'] && $role==='none' ? ' missing' : '' ?>">
                     <th scope="row"><?= smw_h($u['nickname']) ?><small><?= smw_h($u['username']) ?></small></th>
                     <td data-label="직급"><?= smw_h($u['position']) ?></td>
                     <td data-label="소속 여부"><?= $assigned ? '소속' : '미소속' ?></td>

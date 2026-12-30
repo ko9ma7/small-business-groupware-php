@@ -95,6 +95,7 @@ function erp_load(mysqli $db, array $v, array $get): array
     $c = (int)$v['company']['id'];
     $tab = $v['tab'];
     $v['policy'] = erp_policy($db, $c);
+    if ($tab === 'review') erp_check($v['manage'],'월 마감 검토는 승인 관리자만 열 수 있습니다.');
     if ($tab === 'access') {
         erp_check($v['admin'], '권한 설정은 포털 관리자 전용입니다.');
         $v['users'] = erp_rows($db, "SELECT u.id,u.username,u.nickname,u.position,u.is_admin,
@@ -114,12 +115,29 @@ function erp_load(mysqli $db, array $v, array $get): array
         EXISTS(SELECT 1 FROM erp_moves m WHERE m.company_id=i.company_id AND m.item_id=i.id) AS has_moves,
         EXISTS(SELECT 1 FROM erp_lines l WHERE l.company_id=i.company_id AND l.item_id=i.id) AS has_lines
         FROM erp_items i WHERE i.company_id=? ORDER BY i.name,i.id',[$c]), null, 'id');
+    if (in_array($tab,['stock','home'],true)) {
+        $v['planned'] = erp_rows($db,"SELECT l.item_id,l.qty,d.id,d.kind,d.due_date,d.partner_name,d.status
+            FROM erp_docs d JOIN erp_lines l ON d.id=l.doc_id AND l.company_id=d.company_id
+            WHERE d.company_id=? AND ((d.status='approved' AND d.kind IN ('sale','purchase'))
+            OR (d.status IN ('draft','pending') AND d.kind='purchase')) ORDER BY d.due_date,d.id",[$c]);
+    }
+    if ($tab === 'home') {
+        $v['participated'] = array_flip(array_column(erp_rows($db,"SELECT DISTINCT target_id FROM erp_events
+            WHERE company_id=? AND actor_id=? AND action IN ('save_doc','submit','convert')",[$c,$v['uid']]),'target_id'));
+        if ($v['admin']) {
+            $v['grants'] = erp_one($db,"SELECT COUNT(*) AS members,COUNT(r.user_id) AS granted,
+                SUM(CASE WHEN r.access_level='manage' THEN 1 ELSE 0 END) AS managers
+                FROM user_org_assignments a JOIN users u ON u.id=a.user_id AND u.is_admin=0
+                LEFT JOIN erp_roles r ON a.company_id=r.company_id AND a.user_id=r.user_id
+                WHERE a.company_id=?",[$c]);
+        }
+    }
     if ($tab === 'stock') {
         $item = empty($get['item_id']) ? 0 : erp_num($get['item_id']);
         $v['moves'] = erp_rows($db, "SELECT m.*,COALESCE(u.nickname,'탈퇴 계정') AS actor FROM erp_moves m
             LEFT JOIN users u ON u.id=m.actor_id WHERE m.company_id=? AND (?=0 OR m.item_id=?) ORDER BY m.id DESC LIMIT 500",[$c,$item,$item]);
     }
-    if (in_array($tab,['home','balances','docs'],true)) {
+    if (in_array($tab,['home','balances','docs','review'],true)) {
         $docs = erp_rows($db, "SELECT d.*,COALESCE(u.nickname,'탈퇴 계정') AS creator,a.nickname AS approver
             FROM erp_docs d LEFT JOIN users u ON u.id=d.created_by LEFT JOIN users a ON a.id=d.approved_by
             WHERE d.company_id=? ORDER BY d.id DESC",[$c]);
@@ -129,7 +147,7 @@ function erp_load(mysqli $db, array $v, array $get): array
             $v['docs'][$doc['id']] = $doc;
         }
     }
-    if ($tab === 'balances') {
+    if (in_array($tab, ['balances','review'],true)) {
         $month = erp_text($get,'month',7) ?: substr($v['today'],0,7);
         erp_check((bool)preg_match('/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/D',$month),'조회 월을 확인해 주세요.');
         $v['month'] = $month;
@@ -138,7 +156,7 @@ function erp_load(mysqli $db, array $v, array $get): array
             ORDER BY p.pay_date DESC,p.id DESC",[$c,$month.'-01',date('Y-m-t',strtotime($month.'-01'))]);
     }
     if ($tab === 'docs') {
-        $id = erp_num($get['id'] ?? $get['edit'] ?? 0,0);
+        $id = erp_num($get['id'] ?? $get['edit'] ?? $get['copy'] ?? 0,0);
         $v['lines'] = $v['payments'] = [];
         if ($id) {
             erp_check(isset($v['docs'][$id]), '이 사업자에서 찾을 수 없는 전표입니다.');

@@ -7,6 +7,9 @@
         const filter = controls.querySelector('select');
         const empty = list.querySelector('.ec-empty');
         controls.hidden = false;
+        if (list.id === 'erp-team' && new URLSearchParams(location.search).get('unassigned') === '1') {
+            filter.value = 'missing';
+        }
         function refresh() {
             const needle = term.value.trim().toLowerCase();
             let count = 0;

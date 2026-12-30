@@ -1,0 +1,74 @@
+.er-review {word-break:keep-all;overflow-wrap:anywhere}
+.er-review,.er-pair {display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.er-pair {grid-template-columns:repeat(2,minmax(0,1fr))}
+.er-pair>* {min-width:0}
+.er-review input[type=month] {width:auto;max-width:100%}
+.er-review :is(h2,h3,h4,p) {margin:0}
+.er-review .erp-muted {display:block;margin:6px 0 14px}
+.er-review header .erp-muted {margin-bottom:0}
+.er-totals {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px}
+.er-totals>div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.er-totals>div+div {border-left:1px solid var(--line);padding-left:20px}
+.er-totals a,.er-document,.er-rank a {text-decoration:none;color:var(--ink)}
+.er-totals a span {display:block;font-size:13px;color:var(--muted)}
+.er-totals strong {font-size:clamp(17px,1.9vw,24px);letter-spacing:-.02em}
+.er-totals a:first-child strong {color:var(--blue)}
+.er-totals>.erp-muted {grid-column:1/-1;margin:0;border-top:1px solid var(--line);padding-top:12px}
+.er-review :is(.er-totals,.er-rank) a:hover,.er-document:hover {text-decoration:underline;text-underline-offset:3px}
+.er-count {font-weight:700;color:var(--blue)}
+.er-review details,.er-clear {border-bottom:1px solid var(--line)}
+.er-review summary {cursor:pointer;list-style:none;border-radius:3px}
+.er-review summary::-webkit-details-marker {display:none}
+.er-review summary:hover,.er-review details[open]>summary {background:#edf4fd}
+.er-check summary,.er-clear {display:flex;align-items:center;gap:6px;padding:10px 6px;min-height:46px}
+.er-check summary {font-weight:600;color:var(--blue)}
+.er-check summary::before {content:'▸'}
+.er-check[open] summary::before {content:'▾'}
+.er-check b,.er-clear span {margin-left:auto}
+.er-clear,.er-check p,.er-document small,.er-foot p {color:var(--muted)}
+.er-check p,.er-foot p {font-size:13px;margin:8px 6px}
+.er-list {max-height:300px;overflow:auto;padding:0 5px}
+.er-document {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(92px,32%);gap:8px;padding:10px 4px;border-top:1px solid #e6edf3;font-size:13px}
+.er-document:focus-visible {outline-offset:-2px}
+.er-document span:last-child {text-align:right}
+.er-document small {display:block;font-size:12px}
+.er-foot {background:#f4f7fb;margin-top:16px;padding:14px;border-radius:6px}
+.er-foot p {margin:4px 0}
+.er-foot .erp-row {gap:16px;margin-top:10px}
+.er-age {display:grid;grid-template-columns:minmax(0,.85fr) repeat(2,minmax(0,1fr));gap:6px;align-items:center;text-align:right;min-height:46px;padding:7px 6px}
+.er-age>:first-child {text-align:left;white-space:nowrap}
+.er-key {background:#f4f7fb;color:var(--muted);font-size:13px;min-height:36px}
+.er-review summary .er-age {font-weight:650}
+.er-over>:first-child {color:#a0391c}
+.er-sum {border-top:2px solid #8da3bc;font-weight:700}
+.er-rank h4 {font-size:14px;color:var(--muted)}
+.er-rank a {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,36%) 54px;gap:6px;padding:12px 0 6px;align-items:center}
+.er-rank a>:not(:first-child) {text-align:right}
+.er-rank i {height:4px;background:var(--blue);grid-column:1/-1;border-radius:3px}
+.er-rank:last-child i {background:#167c77}
+@media(max-width:920px){
+ .er-pair,.er-totals {grid-template-columns:minmax(0,1fr)}
+ .er-totals>div+div {padding:12px 0 0;border:none;border-top:1px solid var(--line)}
+}
+@media(max-width:520px){
+ .er-review,.er-pair {gap:14px}
+ .er-review header form {width:100%}
+ .er-review input[type=month] {flex:1}
+ .er-review .erp-top form {gap:7px}
+ .er-age {font-size:13px;padding-inline:0;grid-template-columns:79px repeat(2,minmax(0,1fr))}
+ .er-rank a {font-size:13px}
+ .er-foot .erp-row {gap:10px}
+ .er-foot a {padding:8px 0}
+}
+@media print {
+ .er-review,.er-review .erp-panel {display:block;color:#000;background:white}
+ .er-review .erp-panel {margin:12px 0;padding:12px;break-inside:avoid}
+ .er-pair {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .er-review {font-size:10pt}
+ .er-review .erp-muted {font-size:9pt}
+ .er-review a {text-decoration:none;color:inherit}
+ .er-review .er-list {display:none}
+ .er-review summary::before {display:none}
+ .er-foot,.er-key {padding:6px}
+ .er-age,.er-check summary,.er-clear {min-height:26px;padding:5px}
+}
