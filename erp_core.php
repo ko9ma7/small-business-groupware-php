@@ -85,6 +85,21 @@ function erp_companies(mysqli $db, array $user): array
     return array_column($rows, null, 'id');
 }
 
+// A portal administrator must be able to open ERP for its first-time setup.
+function erp_menu_access(mysqli $db, int $uid, bool $admin): bool
+{
+    if ($uid < 1) return false;
+    if ($admin) return true;
+    try {
+        // During initial setup the portal may have no ERP tables yet.
+        if (!$db->query("SHOW TABLES LIKE 'erp_events'")->num_rows) return false;
+        return (bool)erp_companies($db,['id'=>$uid,'is_admin'=>0]);
+    } catch (mysqli_sql_exception $e) {
+        error_log('ERP menu #'.$e->getCode());
+        return false;
+    }
+}
+
 function erp_number(array $d): string
 {
     return ['quote'=>'Q','sale'=>'S','purchase'=>'P'][$d['kind']].'-'.str_pad($d['id'],6,'0',STR_PAD_LEFT);
@@ -95,6 +110,11 @@ function erp_load(mysqli $db, array $v, array $get): array
     $c = (int)$v['company']['id'];
     $tab = $v['tab'];
     $v['policy'] = erp_policy($db, $c);
+    if ($tab === 'monitor') {
+        require_once __DIR__.'/erp_monitor.php';
+        $v['monitor'] = erp_monitor_load($db,$v,$get);
+        return $v;
+    }
     if ($tab === 'review') erp_check($v['manage'],'월 마감 검토는 승인 관리자만 열 수 있습니다.');
     if ($tab === 'access') {
         erp_check($v['admin'], '권한 설정은 포털 관리자 전용입니다.');

@@ -1,3 +1,5 @@
+.dash .dash-notice {padding:14px 18px;margin:0 0 20px;border-left:4px solid var(--action);line-height:1.65}
+.dash .dash-notice strong {margin-right:8px}
 .dash {
     --ink:#15283d;
     --action:#1556b3;

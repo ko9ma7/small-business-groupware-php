@@ -1,7 +1,7 @@
 (() => {
     const byId = id => document.getElementById(id);
     const options = byId('wpOptions');
-    document.querySelector('.wp-week input').onchange = event => {
+    document.querySelector('.wp-week').onchange = event => {
         if (event.target.value) event.target.form.requestSubmit();
     };
     document.addEventListener('click', event => {
@@ -25,168 +25,201 @@
         if (text != null) el.textContent = text;
         return el;
     };
-    function sheet(person) {
-        const el = node('section','wp-sheet');
-        const head = node('header','wp-top');
-        const title = node('h2','',person.name);
-        title.append(node('span','',person.position));
-        const label = node('div');
+    const density=byId('wpDensity');
+    const sections=['actual','plan'];
+    const tasks=new Map();
+    const links=new Map();
+    const pref='weekly-density:'+location.pathname;
+    try { if (localStorage.getItem(pref)==='large') density.value='large'; } catch {}
+    function sheet(key) {
+        const page=node('section','wp-sheet '+key);
+        const head=node('header','wp-top');
+        const title=node('h2','',periods[key].title);
+        title.append(node('span','',periods[key].range));
+        const label=node('div');
         label.append(node('b','','주간 업무 보고'),meeting);
         head.append(title,label);
-        el.append(head);
-        return el;
+        page.append(head);
+        return page;
     }
-    function pane(key) {
-        const col = node('div','wp-pane '+key);
-        const period = node('div','wp-period');
-        period.append(node('b','',periods[key].title),node('span','',periods[key].range));
-        col.append(period,node('div','wp-rows'));
-        return col;
-    }
-    function task(item,continued) {
-        const el = node('section','wp-task');
-        const heading = node('div','wp-topic');
-        const title = [item.category==='일반업무'?'':item.category,item.project].filter(Boolean).join(' · ');
-        heading.append(node('span','',(title||'일반 업무')+(continued?' · 계속':'')),node('small','',item.date));
-        const action = node('button');
-        action.type = 'button';
-        action.dataset.weekComment = item.ids.join(',');
-        action.dataset.title = item.summary || title;
-        action.append('코멘트 ',node('b','',item.comments));
-        el.append(heading,action);
-        return el;
-    }
-    // Fit at the actual display size. Split long text by measured line breaks, never clip it.
-    function columnPages(person,key,measure) {
-        const columns = [];
-        let col, rows;
-        function next() {
-            col = pane(key);
-            measure.replaceChildren(col);
-            columns.push(col);
-            rows = col.lastChild;
+    function task(item,index,newSpeaker,continued) {
+        const el=node('section','wp-task');
+        el.dataset.person=index;
+        const person=people[index];
+        if (newSpeaker) {
+            const name=node('h3','',person.name);
+            name.append(node('span','',person.position));
+            el.append(name);
         }
-        const fits = () => rows.scrollHeight <= rows.clientHeight + 1;
-        next();
-        for (const item of person[key]) {
-            let part = task(item,false);
-            const lines = [node('strong','',item.summary||'업무 내용')];
-            for (const result of item.results) {
-                const p = node('p','',result.text);
-                if (result.date) p.append(node('time','',result.date));
-                lines.push(p);
-            }
-            part.lastChild.before(...lines);
-            rows.append(part);
-            if (fits()) continue;
-            if (rows.children.length > 1) {
-                part.remove();
-                next();
-                rows.append(part);
-                if (fits()) continue;
-            }
-            for (const line of lines) line.remove();
-            for (let line of lines) {
-                part.lastChild.before(line);
-                if (fits()) continue;
-                if (part.children.length > 3) {
-                    line.remove();
-                    next();
-                    rows.append(part = task(item,true));
-                    part.lastChild.before(line);
+        const heading=node('div','wp-topic');
+        const title=[item.category==='일반업무'?'':item.category,item.project].filter(Boolean).join(' · ');
+        const action=node('button');
+        action.type='button';
+        action.dataset.weekComment=item.ids.join(',');
+        action.dataset.title=item.summary || title;
+        action.append('코멘트 ',node('b','',item.comments));
+        heading.append(node('span','',(title||'일반 업무')+(continued?' · 계속':'')),node('small','',item.date),action);
+        el.append(heading);
+        return el;
+    }
+    // Fill a period in reading order, including short reports from the next person.
+    // Measure in the destination so the screen, printout and JPEGs use the same rules.
+    function deck(host) {
+        const result=[];
+        for (const key of sections) {
+            let slide, rows, part;
+            const columns=host.clientWidth>=850 ? 2 : 1;
+            function nextColumn() {
+                if (!slide || slide.body.children.length===columns) {
+                    slide?.page.remove();
+                    const page=sheet(key);
+                    const body=node('div','wp-panes');
+                    page.append(body);
+                    host.append(page);
+                    slide={page,body,key,people:[]};
+                    result.push(slide);
                 }
-                while (!fits()) {
-                    const chars = Array.from(line.firstChild.textContent);
-                    const stamp = line.querySelector('time');
-                    stamp?.remove();
-                    let low = 0, high = chars.length - 1;
-                    while (low < high) {
-                        const mid = Math.ceil((low+high)/2);
-                        line.textContent = chars.slice(0,mid).join('');
-                        if (fits()) low = mid;
-                        else high = mid-1;
+                rows=node('div','wp-rows');
+                slide.body.append(rows);
+            }
+            const fits=()=>rows.scrollHeight<=rows.clientHeight+1;
+            for (const [index,person] of people.entries()) {
+                for (const item of person[key]) {
+                    let offset=0;
+                    function begin(continued=false) {
+                        if (!rows) nextColumn();
+                        part=task(item,index,rows.lastElementChild?.dataset.person!==String(index),continued);
+                        part.dataset.offset=offset;
+                        rows.append(part);
                     }
-                    if (!low) {
-                        // A very small landscape window can fit only the heading. Keep it scrollable.
-                        line.textContent = chars.join('');
-                        if (stamp) line.append(stamp);
+                    const lines=[node('strong','',item.summary||'업무 내용')];
+                    for (const result of item.results) {
+                        const p=node('p','',result.text);
+                        if (result.date) p.append(node('time','',result.date));
+                        lines.push(p);
+                    }
+                    begin();
+                    part.append(...lines);
+                    if (fits()) continue;
+                    if (rows.children.length>1) {
+                        part.remove();
+                        nextColumn();
+                        begin();
+                        part.append(...lines);
+                        if (fits()) continue;
+                    }
+                    for (const line of lines) line.remove();
+                    for (let line of lines) {
+                        part.append(line);
+                        while (!fits()) {
+                            const chars=Array.from(line.firstChild.textContent);
+                            const stamp=line.querySelector('time');
+                            stamp?.remove();
+                            let low=0, high=chars.length-1;
+                            while (low<high) {
+                                const mid=Math.ceil((low+high)/2);
+                                line.textContent=chars.slice(0,mid).join('');
+                                if (fits()) low=mid;
+                                else high=mid-1;
+                            }
+                            if (!low) {
+                                if (line.previousElementSibling?.matches('strong,p')) {
+                                    line.textContent=chars.join('');
+                                    if (stamp) line.append(stamp);
+                                    line.remove();
+                                    nextColumn();
+                                    begin(true);
+                                    part.append(line);
+                                    continue;
+                                }
+                                // Keep the column scrollable if only its heading fits.
+                                line.textContent=chars.join('');
+                                if (stamp) line.append(stamp);
+                                break;
+                            }
+                            const stop=chars.lastIndexOf('.',low-1);
+                            const space=chars.lastIndexOf(' ',low-1);
+                            if (stop>low*.8) low=stop+1;
+                            else if (space>low*.75) low=space+1;
+                            line.textContent=chars.slice(0,low).join('');
+                            offset+=low;
+                            const rest=line.cloneNode(false);
+                            rest.textContent=chars.slice(low).join('');
+                            if (stamp) rest.append(stamp);
+                            nextColumn();
+                            begin(true);
+                            part.append(rest);
+                            line=rest;
+                        }
+                        offset+=Array.from(line.firstChild.textContent).length;
+                    }
+                }
+            }
+            // On the last page, balance complete speaker groups without splitting a report.
+            if (slide && columns===2) {
+                const left=slide.body.firstElementChild;
+                const right=slide.body.lastElementChild===left ? node('div','wp-rows') : slide.body.lastElementChild;
+                if (!right.isConnected) slide.body.append(right);
+                const height=col=>col.childElementCount ?
+                    col.lastElementChild.getBoundingClientRect().bottom-col.getBoundingClientRect().top : 0;
+                while (left.childElementCount>1) {
+                    const person=left.lastElementChild.dataset.person;
+                    if (right.firstElementChild?.dataset.person===person) break;
+                    const group=Array.from(left.children).filter(t=>t.dataset.person===person);
+                    if (group.length===left.childElementCount) break;
+                    const gap=height(left)-height(right);
+                    if (gap<=0) break;
+                    right.prepend(...group);
+                    if (right.scrollHeight>right.clientHeight+1 || Math.abs(height(left)-height(right))>=gap) {
+                        left.append(...group);
                         break;
                     }
-                    const stop = chars.lastIndexOf('.',low-1);
-                    const space = chars.lastIndexOf(' ',low-1);
-                    if (stop > low*.8) low = stop+1;
-                    else if (space > low*.75) low = space+1;
-                    line.textContent = chars.slice(0,low).join('');
-                    const rest = line.cloneNode(false);
-                    rest.textContent = chars.slice(low).join('');
-                    if (stamp) rest.append(stamp);
-                    next();
-                    rows.append(part = task(item,true));
-                    part.lastChild.before(rest);
-                    line = rest;
+                }
+                if (!right.childElementCount) right.remove();
+            }
+            slide?.page.remove();
+            // Photos follow their own period and never interrupt the text of a report.
+            for (const [index,person] of people.entries()) {
+                for (const image of person.images) {
+                    if (image.period!==key) continue;
+                    const page=sheet(key);
+                    const box=node('div','wp-photo');
+                    const img=node('img');
+                    img.alt=image.title || '업무 첨부 사진';
+                    img.onerror=()=>img.replaceWith(node('p','wp-note','첨부 사진을 불러오지 못했습니다.'));
+                    img.src=image.path;
+                    box.append(img,node('div','',[person.name,image.date,image.project,image.title].filter(Boolean).join(' · ')));
+                    page.append(box);
+                    result.push({key,page,people:[index],photo:image});
                 }
             }
         }
-        return columns;
-    }
-    function deck(host) {
-        const result = [];
-        const narrow = host.clientWidth < 720;
-        for (const [index,person] of people.entries()) {
-            const probe = sheet(person);
-            const body = node('div','wp-panes');
-            probe.append(body);
-            host.append(probe);
-            const cols = {};
-            for (const key of ['actual','plan']) cols[key] = person[key].length ? columnPages(person,key,body) : [];
-            probe.remove();
-            function add(parts) {
-                const page = sheet(person);
-                const content = node('div','wp-panes');
-                content.append(...parts);
-                page.append(content);
-                result.push({index,page});
-            }
-            if (narrow) {
-                for (const col of [...cols.actual,...cols.plan]) add([col]);
-            } else {
-                const length = Math.max(cols.actual.length,cols.plan.length);
-                for (let i=0;i<length;i++) {
-                    add(['actual','plan'].map(key => {
-                        if (cols[key][i]) return cols[key][i];
-                        const empty = pane(key);
-                        empty.lastChild.append(node('div','wp-note',i?'앞 페이지에서 모두 확인했습니다.':'등록된 업무가 없습니다.'));
-                        return empty;
-                    }));
-                }
-            }
-            for (const image of person.images) {
-                const page = sheet(person);
-                const box = node('div','wp-photo');
-                const img = node('img');
-                img.alt = image.title || '업무 첨부 사진';
-                img.onerror = () => img.replaceWith(node('p','wp-note','첨부 사진을 불러오지 못했습니다.'));
-                img.src = image.path;
-                box.append(img,node('div','',[image.date,image.project,image.title].filter(Boolean).join(' · ')));
-                page.append(box);
-                result.push({index,page});
-            }
+        for (const slide of result) {
+            if (slide.photo) continue;
+            if (slide.body.children.length===1) slide.body.classList.add('wp-single');
+            const entries=slide.page.querySelectorAll('.wp-task');
+            slide.people=[...new Set(Array.from(entries,el=>Number(el.dataset.person)))];
         }
         return result;
     }
-    function show(number) {
+    function show(number,focus) {
         if (!pages.length) return;
-        at = Math.max(0,Math.min(number,pages.length-1));
-        const {index,page} = pages[at];
+        at=Math.max(0,Math.min(number,pages.length-1));
+        const {key,page,people:indices}=pages[at];
         stage.replaceChildren(page);
+        page.querySelectorAll('.wp-picked').forEach(el=>el.classList.remove('wp-picked'));
+        if (focus!=null) page.querySelector('[data-person="'+focus+'"] h3')?.classList.add('wp-picked');
         byId('wpCounter').textContent=(at+1)+' / '+pages.length;
         byId('wpPrev').disabled=at===0;
         byId('wpNext').disabled=at===pages.length-1;
-        speaker.value=String(index);
-        list.querySelector('[aria-current]')?.removeAttribute('aria-current');
-        const button=list.children[index];
-        button.setAttribute('aria-current','true');
-        if (button.offsetTop < list.scrollTop || button.offsetTop+button.offsetHeight > list.scrollTop+list.clientHeight) {
+        speaker.value=key+':'+(focus??indices[0]);
+        for (const [id,b] of links) {
+            if (id===speaker.value) b.setAttribute('aria-current','page');
+            else b.removeAttribute('aria-current');
+            b.classList.toggle('wp-shown',indices.some(i=>id===key+':'+i));
+        }
+        const button=links.get(speaker.value);
+        if (button && (button.offsetTop<list.scrollTop || button.offsetTop+button.offsetHeight>list.scrollTop+list.clientHeight)) {
             list.scrollTop=button.offsetTop-8;
         }
         document.querySelector('.wp-controls').style.setProperty('--progress',(at+1)*100/pages.length+'%');
@@ -196,49 +229,77 @@
         show(at+n);
         if (focused?.disabled) stage.focus({preventScroll:true});
     }
-    function jump(i) { show(pages.findIndex(p=>p.index===i)); }
-    for (const [index,person] of people.entries()) {
-        const name=person.name+' '+(person.position||'');
-        const b=node('button'), copy=node('div','',name);
-        copy.append(node('small','','실적 '+person.actual.length+' · 계획 '+person.plan.length+(person.images.length?' · 사진 '+person.images.length:'')));
-        b.append(node('span','',String(index+1).padStart(2,'0')),copy);
-        b.onclick=()=>jump(index);
-        list.append(b);
-        speaker.add(new Option(name,index));
+    function jump(key,index) {
+        const page=pages.findIndex(p=>p.key===key && p.people.includes(index));
+        if (page>=0) show(page,index);
     }
-    speaker.onchange=()=>jump(Number(speaker.value));
+    for (const key of sections) {
+        const group=node('optgroup');
+        group.label=periods[key].title;
+        const label=node('h3',key,periods[key].title);
+        label.append(node('small','',periods[key].range));
+        list.append(label);
+        for (const [index,person] of people.entries()) {
+            const entries=person[key];
+            if (!entries.length) continue;
+            for (const item of entries) tasks.set(item.ids.join(','),item);
+            const id=key+':'+index;
+            const name=person.name+' '+(person.position||'');
+            const b=node('button');
+            b.append(node('span','',name),node('small','',entries.length+'건'));
+            b.onclick=()=>jump(key,index);
+            list.append(b);
+            links.set(id,b);
+            group.append(new Option(periods[key].title+' · '+person.name,id));
+        }
+        if (group.children.length) speaker.append(group);
+        else list.append(node('p','wp-note','등록된 업무가 없습니다.'));
+    }
+    speaker.onchange=()=>{
+        const [key,index]=speaker.value.split(':');
+        jump(key,Number(index));
+        stage.focus({preventScroll:true});
+    };
     byId('wpPrev').onclick=()=>move(-1);
     byId('wpNext').onclick=()=>move(1);
     let size='';
     byId('weekComments').addEventListener('close',()=>{
-        const active = stage.querySelectorAll('[data-week-comment]');
-        for (const b of active) {
+        for (const b of stage.querySelectorAll('[data-week-comment]')) {
             const key=b.dataset.weekComment;
             const count=Number(b.querySelector('b').textContent);
-            const person=people[pages[at].index];
-            const item=[...person.actual,...person.plan].find(entry=>entry.ids.join(',')===key);
+            const item=tasks.get(key);
             if (!item || item.comments===count) continue;
             item.comments=count;
             for (const p of pages) {
-                const other=p.page.querySelector('[data-week-comment="'+key+'"] b');
-                if (other) other.textContent=count;
+                for (const other of p.page.querySelectorAll('[data-week-comment="'+key+'"] b')) other.textContent=count;
             }
         }
     });
     function render() {
-        const dimensions=[stage.clientWidth,stage.clientHeight,live].join(':');
+        const dimensions=[stage.clientWidth,stage.clientHeight,live,density.value].join(':');
         if (!stage.clientWidth || !stage.clientHeight || dimensions===size) return;
         size=dimensions;
+        byId('week').classList.toggle('wp-large',density.value==='large');
         const active=pages[at];
-        const first=active?.page.querySelector('[data-week-comment]')?.dataset.weekComment;
-        const photo=active?.page.querySelector('img')?.src;
+        const first=active?.page.querySelector('.wp-task');
+        const ids=first?.querySelector('[data-week-comment]').dataset.weekComment;
         stage.replaceChildren();
         pages=deck(stage);
-        const same=pages.findIndex(p=>p.index===active?.index &&
-            (photo ? p.page.querySelector('img')?.src===photo : first && p.page.querySelector('[data-week-comment="'+first+'"]')));
-        if (same>=0) show(same);
-        else jump(active?.index||0);
+        let same=0;
+        if (active?.photo) same=pages.findIndex(p=>p.photo===active.photo);
+        else if (ids) {
+            pages.forEach((p,n)=>{
+                const found=p.page.querySelector('[data-week-comment="'+ids+'"]');
+                if (found && +found.closest('.wp-task').dataset.offset<=+first.dataset.offset) same=n;
+            });
+        }
+        show(same);
     }
+    density.onchange=()=>{
+        try { localStorage.setItem(pref,density.value); } catch {}
+        render();
+        stage.focus({preventScroll:true});
+    };
     function present(value) {
         live=value;
         document.body.classList.toggle('wp-live',value);
@@ -261,10 +322,10 @@
     outline.onclick=()=>{
         const links=contents.querySelector('div');
         links.replaceChildren();
-        for (const [n,{index,page}] of pages.entries()) {
-            const title=page.querySelector('img')?.alt || page.querySelector('.wp-task strong')?.textContent || '계속';
+        for (const [n,slide] of pages.entries()) {
+            const title=slide.photo?.title || slide.people.map(i=>people[i].name).join(' · ');
             const b=node('button');
-            b.append(node('b','',n+1),node('span','',people[index].name),node('span','',title));
+            b.append(node('b','',n+1),node('span','',periods[slide.key].title),node('span','',title));
             if (n===at) b.setAttribute('aria-current','page');
             b.onclick=()=>{ contents.close();show(n);stage.focus({preventScroll:true}); };
             links.append(b);

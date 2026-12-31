@@ -43,10 +43,15 @@ $portal_identity = smw_portal_identity($conn);
 $_SESSION['admin'] = $u_info['is_admin'];
 $is_admin = (int)$u_info['is_admin']; 
 $erp_queue = [];
+$erpVisible = $is_admin === 1;
+$todayKst = (new DateTimeImmutable('now',new DateTimeZone('Asia/Seoul')))->format('Y-m-d');
+$erpDenied = !empty($_SESSION['erp_denied']);
+unset($_SESSION['erp_denied']);
 try {
-    require_once __DIR__.'/erp_core.php';
     if ($conn->query("SHOW TABLES LIKE 'erp_events'")->num_rows) {
-        $erp_queue = array_filter(erp_overview($conn,$uid,(new DateTimeImmutable('now',new DateTimeZone('Asia/Seoul')))->format('Y-m-d')),
+        $overview = erp_overview($conn,$uid,$todayKst);
+        $erpVisible = $erpVisible || (bool)$overview;
+        $erp_queue = array_filter($overview,
             fn($company)=>$company['pending'] || $company['ready']);
     }
 } catch (Throwable $error) {
@@ -148,7 +153,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title><?= smw_h($portal_identity['name']) ?> 대시보드</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="assets/dashboard.css?v=82">
+    <link rel="stylesheet" href="assets/dashboard.css?v=83">
     <link rel="stylesheet" href="assets/groupware-shell.css?v=82">
     <style>
         body { font-family: 'Malgun Gothic', sans-serif; }
@@ -163,13 +168,17 @@ $today_weekday = $weekday_labels[(int)date('w')];
     <?php smw_render_shell_header('dashboard', $portal_identity['companies'], $is_admin === 1, (string)$u_info['nickname']); ?>
 
     <main id="main-content" class="dash" tabindex="-1">
+        <?php if ($erpDenied && !$erpVisible): ?>
+        <section class="dash-panel dash-notice" role="status"><strong>ERP를 사용할 수 있는 사업자가 없습니다.</strong>
+        소속 사업자와 ERP 권한을 포털 관리자에게 확인해 주세요.</section>
+        <?php endif; ?>
         <header class="dash-heading">
             <div>
                 <p><?= $today_label ?> <?= $today_weekday ?></p>
                 <h1><?= smw_h($u_info['nickname']) ?>님의 업무 현황</h1>
             </div>
             <div class="dash-actions">
-                <a href="weekly_presentation.php?present=1">주간 회의 발표</a>
+                <a href="weekly_presentation.php?present=1&amp;basis=current_next&amp;date=<?= $todayKst ?>" title="이번 주 실적과 다음 주 계획">이번 주 회의 발표</a>
                 <a href="messenger.php"><i class="fa-regular fa-comments" aria-hidden="true"></i>메신저</a>
                 <a class="dash-primary" href="daily.php"><i class="fa-solid fa-pen" aria-hidden="true"></i>일일 업무 작성</a>
             </div>
@@ -254,7 +263,8 @@ $today_weekday = $weekday_labels[(int)date('w')];
                             ['task_history.php', 'clock-rotate-left', '업무 기록'],
                             ['approval_draft.php', 'file-signature', '결재 작성'],
                             ['approval_list.php', 'box-archive', '결재함'],
-                            ['erp.php', 'boxes-stacked', '사업 관리 ERP'],
+                            ...($erpVisible ? [['erp.php', 'boxes-stacked', '사업 관리 ERP'],
+                                ['erp.php?tab=monitor','chart-column','ERP 경영 현황']] : []),
                             ['board.php', 'clipboard-list', '사내 게시판'],
                             ['messenger.php', 'comments', '메신저'],
                             ['address_book.php', 'address-book', '주소록'],

@@ -1,6 +1,27 @@
 (() => {
     const list = document.querySelector('.ec-list');
-    const rows = list?.querySelectorAll('tbody tr');
+    const rows = list?.querySelectorAll('.ec-table tbody tr');
+    const preset = document.getElementById('ecPreset');
+    if (preset) {
+        const apply = document.getElementById('ecApply');
+        const fields = preset.form.elements;
+        preset.closest('.ec-presets').hidden = false;
+        preset.onchange = () => { apply.disabled = !preset.value; };
+        apply.onclick = () => {
+            const option = preset.selectedOptions[0];
+            if (!option.value) return;
+            if ((fields.code.value || fields.name.value || fields.unit.value !== '개' || !fields.tracked.checked)
+                && !confirm('입력한 코드, 품목명, 단위와 재고 관리 설정을 바꿀까요? 규격과 가격은 유지됩니다.')) return;
+            const codes = new Set(Array.from(rows, row => row.querySelector('th small').textContent.toUpperCase()));
+            let n = 1;
+            do { fields.code.value = option.value + '-' + String(n++).padStart(3,'0'); }
+            while (codes.has(fields.code.value));
+            fields.name.value = option.textContent;
+            fields.unit.value = option.dataset.unit;
+            fields.tracked.checked = option.dataset.tracked === '1';
+            fields.spec.focus();
+        };
+    }
     if (rows?.length) {
         const controls = list.querySelector('.ec-search');
         const term = controls.querySelector('input');
@@ -9,6 +30,25 @@
         controls.hidden = false;
         if (list.id === 'erp-team' && new URLSearchParams(location.search).get('unassigned') === '1') {
             filter.value = 'missing';
+        }
+        const printButton = document.getElementById('ecCount');
+        const counted = () => Array.from(rows).filter(row=> !row.hidden && row.matches('[data-state~="active"]:not([data-state~="service"])'));
+        if (printButton) {
+            if (new URLSearchParams(location.search).get('low') === '1') filter.value = 'low';
+            printButton.parentElement.hidden = false;
+            printButton.onclick = () => {
+                const body = document.querySelector('#ecPaper tbody');
+                body.replaceChildren();
+                for (const row of counted()) {
+                    const line = body.insertRow();
+                    for (const i of [0,1,4]) line.insertCell().textContent = row.cells[i].innerText;
+                    line.insertCell();
+                    line.insertCell();
+                }
+                document.body.classList.add('ec-printing');
+                window.print();
+            };
+            window.addEventListener('afterprint',()=>document.body.classList.remove('ec-printing'));
         }
         function refresh() {
             const needle = term.value.trim().toLowerCase();
@@ -19,7 +59,12 @@
                 if (!row.hidden) count++;
             });
             controls.querySelector('[role="status"]').textContent = count.toLocaleString('ko-KR') + '건';
-            list.querySelector('table').hidden = !count;
+            list.querySelector('.ec-table').hidden = !count;
+            if (printButton) {
+                const n = counted().length;
+                printButton.textContent = '재고 실사표 인쇄 (' + n + '개)';
+                printButton.disabled = !n;
+            }
             empty.hidden = count !== 0;
         }
         term.addEventListener('input', refresh);

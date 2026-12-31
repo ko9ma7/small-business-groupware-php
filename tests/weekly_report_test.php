@@ -15,13 +15,13 @@ $people=smw_meeting_people([
     ['id'=>3,'target_date'=>'2027-01-04']+$base,
     ['id'=>4,'user_id'=>3,'company_name'=>'현장 일지']+$base,
     ['id'=>5,'user_id'=>3,'company_name'=>'현장 일지','target_date'=>'2027-01-01']+$base,
-], [1=>['uploads/tasks/a.png'],2=>['uploads/tasks/a.png']], '2027-01-03');
+], [1=>['uploads/tasks/a.png'],2=>['uploads/tasks/a.png'],3=>['uploads/tasks/a.png']], '2027-01-03');
 meeting_check(count($people)===2 && count($people[1]['actual'])===2,'Same names remain separate and field logs stay on their respective dates');
 $entry=$people[0]['actual'][0];
 meeting_check(count($people[0]['actual'])===1 && $entry['ids']===[1,2] && $entry['comments']===2,'Grouped days preserve IDs and comment counts');
 meeting_check($entry['category']==='기술지원' && count($entry['results'])===2,'Custom category and distinct result lines');
 meeting_check($entry['results'][0]['date']==='' && $entry['results'][1]['date']==='1.1(금)','Only show per-line dates when they differ');
-meeting_check(count($people[0]['images'])===1 && $people[0]['plan'][0]['ids']===[3],'Photo deduplication and next period');
+meeting_check(array_column($people[0]['images'],'period')===['actual','plan'] && $people[0]['plan'][0]['ids']===[3],'Photo deduplication and next period');
 foreach (['2026-02-29',[], 'invalid', null] as $bad) {
     meeting_check(smw_meeting_date($bad,'2027-01-04')==='2027-01-04','Invalid date falls back to scheduled meeting');
 }

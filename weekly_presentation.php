@@ -12,7 +12,8 @@ $admin=(bool)$user['is_admin'];
 $default=smw_default_report_date($conn);
 $date=smw_meeting_date($_GET['date']??null,$default);
 $ref=new DateTimeImmutable($date);
-$periods=smw_weekly_periods($conn,$date);
+$periods=smw_meeting_periods($conn,$date,$_GET['basis']??null);
+$basis=$periods['basis'];
 $start=$periods['actual_start'];
 $end=$periods['plan_end'];
 $scope=smw_report_scope($user);
@@ -48,7 +49,7 @@ try {
 $periodInfo=[];
 foreach (['actual','plan'] as $key) {
     $periodInfo[$key]=[
-        'title'=>$periods[$key.'_short'].($key==='actual'?' 실적':' 계획'),
+        'title'=>$key==='actual' ? ($basis==='current_next'?'이번 주 실적':'지난주 실적') : ($basis==='current_next'?'다음 주 계획':'이번 주 계획'),
         'range'=>date('m.d',strtotime($periods[$key.'_start'])).' – '.date('m.d',strtotime($periods[$key.'_end'])),
     ];
 }
@@ -62,9 +63,9 @@ $payload=['people'=>$people,'periods'=>$periodInfo,'date'=>$date,'meeting'=>$mee
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>주간 회의 · <?= smw_h($meeting) ?></title>
 <link rel="stylesheet" href="assets/groupware-shell.css?v=82">
-<link rel="stylesheet" href="assets/weekly.css?v=82">
+<link rel="stylesheet" href="assets/weekly.css?v=83">
 <link rel="stylesheet" href="assets/weekly-comments.css?v=82">
-<script defer src="assets/weekly.js?v=82"></script>
+<script defer src="assets/weekly.js?v=83"></script>
 <script defer src="assets/weekly-comments.js?v=82"></script>
 </head>
 <body class="gw-body">
@@ -74,19 +75,23 @@ $payload=['people'=>$people,'periods'=>$periodInfo,'date'=>$date,'meeting'=>$mee
     <header class="wp-toolbar">
         <h1>주간 회의</h1>
         <form method="get" class="wp-week">
-            <a href="?date=<?= $ref->modify('-7 days')->format('Y-m-d') ?>" aria-label="지난주">‹</a>
+            <a href="?date=<?= $ref->modify('-7 days')->format('Y-m-d') ?>&amp;basis=<?= $basis ?>" aria-label="지난주">‹</a>
             <input type="date" aria-label="회의 기준일" name="date" value="<?= $date ?>" required>
-            <a href="?date=<?= $ref->modify('+7 days')->format('Y-m-d') ?>" aria-label="다음 주">›</a>
+            <a href="?date=<?= $ref->modify('+7 days')->format('Y-m-d') ?>&amp;basis=<?= $basis ?>" aria-label="다음 주">›</a>
+            <select name="basis" aria-label="보고 기간">
+                <option value="current_next" <?= $basis==='current_next'?'selected':'' ?>>이번 주 → 다음 주</option>
+                <option value="previous_current" <?= $basis==='previous_current'?'selected':'' ?>>지난주 → 이번 주</option>
+            </select>
             <noscript><button>조회</button></noscript>
-            <?php if ($date!==$default): ?><a class="wp-reset" href="weekly_presentation.php">정기 회의일</a><?php endif; ?>
         </form>
         <div class="wp-tools">
             <details id="wpOptions">
                 <summary>회의 도구 <span aria-hidden="true">▾</span></summary>
                 <div>
+                    <a href="weekly_presentation.php">정기 회의 기준으로 보기</a>
                     <a href="daily.php">일일 업무 작성</a>
                     <?php if ($people): ?>
-                    <a href="export_excel.php?date=<?= $date ?>">엑셀로 저장</a>
+                    <a href="export_excel.php?date=<?= $date ?>&amp;basis=<?= $basis ?>">엑셀로 저장</a>
                     <button id="wpZip">슬라이드 이미지 ZIP</button>
                     <button id="wpPrint">인쇄 · PDF 저장</button>
                     <?php endif; ?>
@@ -100,28 +105,34 @@ $payload=['people'=>$people,'periods'=>$periodInfo,'date'=>$date,'meeting'=>$mee
     <section class="wp-empty">
         <h2><?= $failed?'회의 자료를 불러오지 못했습니다.':'이 기간에 볼 수 있는 보고가 없습니다.' ?></h2>
         <p><?= $start ?> ~ <?= $end ?> · <?= $failed?'잠시 후 다시 열어 주세요.':'날짜와 보고 관계를 확인하거나 일일 업무를 등록하세요.' ?></p>
-        <a href="?date=<?= $ref->modify('-7 days')->format('Y-m-d') ?>">지난주 보기</a>
+        <a href="?date=<?= $ref->modify('-7 days')->format('Y-m-d') ?>&amp;basis=<?= $basis ?>">지난주 보기</a>
         <a href="daily.php">일일 업무 작성</a>
         <?php if ($admin): ?><a href="organization_admin.php?tab=relations">보고 관계 관리</a><?php endif; ?>
     </section>
     <?php else: ?>
     <div class="wp-layout">
         <aside class="wp-agenda" aria-label="발표 순서">
-            <h2>발표 순서 <span><?= count($people) ?>명</span></h2>
+            <h2>보고 순서 <span><?= count($people) ?>명</span></h2>
             <div id="wpList"></div>
             <div class="wp-help">← →　페이지 이동<br>F　발표 시작·종료</div>
         </aside>
         <section class="wp-view" aria-label="주간 업무 보고">
             <div id="wpStage" tabindex="-1"></div>
             <footer class="wp-controls">
-                <select id="wpSpeaker" aria-label="발표자 이동"></select>
+                <select id="wpSpeaker" aria-label="기간과 담당자 이동"></select>
                 <div class="wp-pager">
                     <button id="wpPrev" aria-label="이전 슬라이드" title="이전 (←)">‹</button>
                     <span id="wpCounter" aria-live="polite" aria-atomic="true"></span>
                     <button id="wpNext" aria-label="다음 슬라이드" title="다음 (→)">›</button>
                 </div>
-                <button id="wpEnd" hidden>발표 종료</button>
-                <button id="wpOutline" aria-haspopup="dialog">목차</button>
+                <div class="wp-display">
+                    <select id="wpDensity" aria-label="표시 크기" title="한 화면에 보여 줄 업무량">
+                        <option value="compact">모아 보기</option>
+                        <option value="large">큰 글씨</option>
+                    </select>
+                    <button id="wpEnd" hidden>발표 종료</button>
+                    <button id="wpOutline" aria-haspopup="dialog">목차</button>
+                </div>
             </footer>
         </section>
     </div>

@@ -74,7 +74,7 @@ function erp_home(array $v): void
         <?php erp_inbox($v); ?>
         <div class="ew-side">
             <section class="erp-panel">
-                <div class="erp-top"><h2>매출·매입 추이</h2><span class="erp-muted">최근 6개월</span></div>
+                <div class="erp-top"><h2>매출·매입 추이 <small>최근 6개월</small></h2><a href="<?= smw_h(erp_url('monitor')) ?>">경영 현황 · 인쇄</a></div>
                 <div class="ew-legend"><i></i> 매출 <i></i> 매입</div>
                 <div class="ew-bars">
                     <?php foreach ($months as $key=>$values): ?>
@@ -214,6 +214,7 @@ function erp_csv(array $v): void
     $tab = $v['tab'];
     if ($tab==='balances' && ($_GET['csv']??'')==='cash') $tab='cash';
     $rows = match ($tab) {
+        'monitor'=>erp_monitor_csv($v),
         'cash'=>[['날짜','번호','거래처','구분','기록 금액','반영 금액','담당자','메모','취소 사유'],$v['cash'],
             fn($p)=>[$p['pay_date'],$v['docs'][$p['doc_id']]['number'],$v['docs'][$p['doc_id']]['partner_name'],
                 $v['docs'][$p['doc_id']]['kind']==='sale'?'수금':'지급',$p['amount'],$p['cancelled']?0:$p['amount'],$p['actor'],$p['memo'],$p['cancel_reason']]],

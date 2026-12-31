@@ -11,7 +11,7 @@ $user=smw_current_user($conn);
 if (!$user) { http_response_code(403); exit; }
 $scope=smw_report_scope($user);
 $ref_date_str=smw_meeting_date($_GET['date']??null,smw_default_report_date($conn));
-$weekly_periods = smw_weekly_periods($conn, $ref_date_str);
+$weekly_periods = smw_meeting_periods($conn,$ref_date_str,$_GET['basis']??null);
 $tw_start = $weekly_periods['actual_start'];
 $tw_end = $weekly_periods['actual_end'];
 $nw_start = $weekly_periods['plan_start'];
@@ -25,7 +25,7 @@ $query = "SELECT r.*, u.nickname as user_name, u.position
           ORDER BY r.user_id ASC, r.target_date ASC";
 $result = $conn->query($query);
 
-$report_data = []; 
+$report_data = [$weekly_periods['actual_short']=>[], $weekly_periods['plan_short']=>[]];
 if($result) {
     while($row = $result->fetch_assoc()) {
         $u_name = "[{$row['position']}] " . $row['user_name'];
@@ -39,8 +39,8 @@ if($result) {
         $company=$day['group_label'] ?? $company;
         $plan_text=$day['summary'] ?? $plan_text;
 
-        $report_data[$row['user_id']]['name']=$u_name;
-        $report_data[$row['user_id']]['tasks'][] = [
+        $report_data[$period][$row['user_id']]['name']=$u_name;
+        $report_data[$period][$row['user_id']]['tasks'][] = [
             'period' => $period,
             'date' => $row['target_date'],
             'company' => $company,
@@ -84,9 +84,9 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
             <th>상세 결과</th>
         </tr>
         
-        <?php foreach($report_data as $entry): ?>
+        <?php foreach($report_data as $period=>$entries): foreach($entries as $entry): ?>
             <tr>
-                <td colspan="5" class="user-header"><?= smw_h($entry['name']) ?></td>
+                <td colspan="5" class="user-header"><?= smw_h($period.' · '.$entry['name']) ?></td>
             </tr>
             <?php foreach($entry['tasks'] as $t): ?>
             <tr>
@@ -97,9 +97,9 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
                 <td><?= nl2br(htmlspecialchars($t['result'])) ?></td>
             </tr>
             <?php endforeach; ?>
-        <?php endforeach; ?>
-        
-        <?php if(empty($report_data)): ?>
+        <?php endforeach; endforeach; ?>
+
+        <?php if(!array_filter($report_data)): ?>
             <tr>
                 <td colspan="5" style="text-align:center; padding: 20px;">표시할 데이터가 없습니다.</td>
             </tr>

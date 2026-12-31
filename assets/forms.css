@@ -1,24 +1,54 @@
-.forms-page { width:min(1180px,calc(100% - 32px)); margin:28px auto 60px; color:var(--gw-text); font-size:14px; line-height:1.55; overflow-wrap:anywhere }
+.forms-page { width:min(1260px,calc(100% - 32px)); margin:28px auto 60px; color:var(--gw-text); font-size:14px; line-height:1.55; overflow-wrap:anywhere }
 .forms-page header { display:flex; align-items:center; gap:16px; margin-bottom:18px; flex-wrap:wrap }
 .forms-page h1 { font-size:24px; margin:0 auto 0 0; font-weight:750 }
 .forms-page h2 { font-size:18px; margin:0 0 12px }
 .forms-page a { color:var(--gw-blue); font-weight:650; text-decoration:none }
 .forms-page a:hover { text-decoration:underline }
 .forms-page header a { padding:12px 0 }
-.forms-grid { display:grid; grid-template-columns:260px minmax(0,1fr); align-items:start; gap:20px }
-.forms-grid aside,#builder,.draft-page>.gw-surface { background:white; padding:22px; border:1px solid var(--gw-line); border-radius:8px; box-shadow:none }
-.forms-grid aside a { display:block; min-height:44px; padding:11px 8px; border-bottom:1px solid var(--gw-line) }
-.forms-grid aside a[aria-current] { background:#eaf2ff }
-.forms-grid aside small { display:block; font-weight:500; font-size:13px; color:var(--gw-muted) }
-.forms-grid aside h2:not(:first-child) { margin-top:20px }
+.forms-page header .form-new { padding:11px 16px; background:var(--gw-blue); color:white; border-radius:6px }
+.form-filters.form-pair { grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) }
+.form-count { display:flex; align-items:baseline; gap:6px 16px; flex-wrap:wrap; margin:20px 0 12px }
+.form-count strong { font-size:16px }
+.form-count span,.form-entry small,.picker-list small { display:block; color:var(--gw-muted); font-size:13px }
+.form-entry,.form-head { display:grid; grid-template-columns:minmax(0,1fr) 126px 76px 342px; align-items:center; gap:12px; padding:13px 16px; border-top:1px solid var(--gw-line) }
+.form-head { background:#f1f5fa; font-weight:650; color:#415771 }
+.form-head span:last-child { text-align:right; padding-right:10px }
+.form-entry:hover { background:#f8faff }
+.form-entry strong { font-size:15px }
+.form-entry[data-state=active] .form-state { color:#036756; font-weight:650 }
+.form-entry[data-state=hidden] .form-state,.form-entry[data-state=trash] .form-state { color:var(--gw-muted) }
+.form-actions { display:flex; justify-content:end; gap:5px; flex-wrap:wrap }
+.form-actions :is(a,button),#draftChoose,#draftPicker [data-close] { display:inline-flex; align-items:center; justify-content:center; min-height:38px; border:1px solid #c4d2e3; border-radius:5px; background:white; color:#294466; font:inherit; font-weight:600; padding:6px 10px; cursor:pointer }
+.form-actions button[value=trash] { color:#a3292c }
+.form-actions :is(a,button):hover,#draftChoose:hover,#draftPicker button:hover { background:#f0f6ff; border-color:#89a5cd; text-decoration:none }
+.form-actions button[data-preview],#draftChoose { color:var(--gw-blue) }
+#formEmpty { padding:24px 0; text-align:center }
+.forms-back { display:block; text-align:center; margin-top:16px }
+.form-selection { display:flex; align-items:end; gap:10px }
+.form-selection label { flex:1 }
+#draftChoose { min-height:44px }
+#draftPicker { width:min(660px,94vw); max-height:88dvh; padding:20px; margin:auto; border:none; border-radius:8px; background:white; color:var(--gw-text); overflow:auto }
+#draftPicker::backdrop { background:#0e213a99 }
+#draftPicker header { margin-bottom:12px; justify-content:space-between }
+#draftPicker h2 { margin:0 }
+#draftPicker input { position:sticky; top:0; z-index:1 }
+.picker-list { margin-top:12px; overflow:auto; max-height:58dvh }
+.picker-list button { display:block; width:100%; text-align:left; background:white; border:0; border-bottom:1px solid var(--gw-line); color:inherit; cursor:pointer; padding:12px 8px; font:inherit }
+.picker-list button:focus-visible { outline-offset:-2px }
+.picker-list strong { font-size:16px; margin-right:12px }
+.picker-list span { color:var(--gw-blue); font-size:13px }
+.picker-list small { margin-top:4px }
+#draftForm #editor>p { margin:0 0 8px; color:var(--gw-muted) }
+
+.forms-library,#builder,.draft-page>.gw-surface { background:white; padding:22px; border:1px solid var(--gw-line); border-radius:8px; box-shadow:none }
 .forms-page :focus-visible { outline:2px solid var(--gw-blue); outline-offset:2px }
 .forms-page :is(#builder,#formsPreview,.form-pair,.form-selection) :is(input:not([type=checkbox]),select,textarea),
-#draftTitle,#draftFiles { display:block; width:100%; min-width:0; min-height:44px; margin-top:5px; border:1px solid #b6c4d6; border-radius:6px; background:white; padding:9px 10px; font:inherit; font-weight:400; color:var(--gw-text) }
+#draftTitle,#draftFiles,#draftPicker input,#editor>textarea { display:block; width:100%; min-width:0; min-height:44px; margin-top:5px; border:1px solid #b6c4d6; border-radius:6px; background:white; padding:9px 10px; font:inherit; font-weight:400; color:var(--gw-text) }
 .form-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
 .forms-wide { grid-column:1/-1 }
 .form-pair:empty { display:none }
 .forms-page label { display:block; min-width:0; font-weight:650 }
-.forms-page :is(aside,#builder,#draftForm,#leavePeriod)>p,.forms-page>p { color:var(--gw-muted); margin:12px 0 20px }
+.forms-page :is(#builder,#draftForm,#leavePeriod)>p,.forms-page>p { color:var(--gw-muted); margin:12px 0 20px }
 .forms-page [role=alert],.forms-page [role=status] { padding:12px; background:#edf5ff }
 .forms-page p[role=alert] { color:#a12b2b; background:#fff1f1 }
 .form-row { display:grid; grid-template-columns:minmax(0,1fr) 120px 72px auto; gap:12px; align-items:end; padding:12px 0; border-top:1px solid var(--gw-line) }
@@ -33,19 +63,30 @@
 #formsPreview { width:min(580px,94vw); border:0; border-radius:8px; color:var(--gw-text); padding:22px; margin:auto; max-height:90dvh }
 #formsPreview::backdrop { background:#0e213a99 }
 #formsPreview button { margin-top:16px }
-.draft-page { max-width:880px }
+.draft-page,.form-edit { max-width:880px; margin-inline:auto }
 #draftForm>div:not(:empty),#draftForm>.form-selection { margin-bottom:18px }
 #draftForm #editor { overflow-wrap:normal }
 @media(max-width:1000px) {
-    .forms-grid { grid-template-columns:210px minmax(0,1fr) }
+    .form-entry,.form-head { grid-template-columns:minmax(0,1fr) 100px 56px 338px; padding-inline:6px; gap:8px }
+
     .form-row { grid-template-columns:minmax(0,1fr) minmax(150px,auto) }
 }
 @media(max-width:780px) {
-    .forms-grid { grid-template-columns:minmax(0,1fr) }
-    .forms-grid aside { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; max-height:310px; overflow:auto }
-    .forms-grid aside h2 { grid-column:1/-1 }
+    .form-head { display:none }
+    .form-entry { grid-template-columns:minmax(0,1fr) auto auto; padding:14px 0; font-size:13px; gap:8px }
+    .form-entry>div { grid-column:1/-1 }
+    .form-entry small { display:inline; margin-left:8px }
+    .form-entry>span { grid-row:2; grid-column:1 }
+    .form-entry .form-state { grid-column:2/-1 }
+    .form-actions { grid-column:1/-1; justify-content:start; gap:4px }
+    .form-actions :is(a,button) { min-height:44px; padding:7px 9px }
+    .form-filters.form-pair { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+    .form-filters>label:first-child { grid-column:1/-1 }
+    .form-entry>span,.form-actions { font-size:14px }
+    .form-count { margin:14px 0 }
+
     .forms-page { margin-top:14px; width:calc(100% - 24px) }
-    .forms-grid aside,#builder,.draft-page>.gw-surface { padding:14px }
+    .forms-library,#builder,.draft-page>.gw-surface { padding:14px }
     .forms-page h1 { font-size:21px }
     .forms-page header { gap:10px }
     .forms-page input,.forms-page select,.forms-page textarea { font-size:16px!important }
@@ -59,3 +100,9 @@
 }
 
 .forms-page [hidden] { display:none!important }
+@media(max-width:410px) {
+    .form-actions :is(a,button) { flex:1; padding-inline:4px; white-space:nowrap; font-size:13px }
+    .form-entry small,.picker-list span { display:block; margin:3px 0 0 }
+    .forms-page header .form-new { padding-inline:11px }
+    #draftPicker { padding:14px }
+}

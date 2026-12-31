@@ -36,4 +36,25 @@ foreach (['A', 'A, A', 'A,,B'] as $invalid) {
         throw new RuntimeException('잘못된 선택지 허용');
     } catch (DomainException $expected) {}
 }
+$catalog = smw_form_catalog();
+if (count($catalog) < 20 || count(array_unique(array_column($catalog,'name'))) !== count($catalog)) {
+    throw new RuntimeException('기본 결재 양식 이름이 중복되거나 누락되었습니다.');
+}
+foreach ($catalog as $preset) {
+    if (empty($preset['category']) || !isset(SMW_DOC_TYPES[$preset['doc_type']])) throw new RuntimeException('양식 분류 오류');
+    $preset['fields'] = smw_form_fields($preset['fields']);
+    $preset['company_name'] = null;
+    $sample = [];
+    foreach ($preset['fields'] as $f) {
+        $sample[] = match ($f['type']) {
+            'date'=>'2028-01-01', 'number'=>'12500', 'choice'=>explode(',',$f['options'])[0],
+            default=>'검증용 <내용>'
+        };
+    }
+    $snapshot = smw_form_snapshot($preset, $sample);
+    if (!str_contains($snapshot, $preset['name']) || str_contains($snapshot,'<내용>') ||
+        substr_count($snapshot, '<th>') !== count($preset['fields'])) {
+        throw new RuntimeException('기본 양식 문서 검증 실패 · '.$preset['name']);
+    }
+}
 echo "approval form checks passed\n";

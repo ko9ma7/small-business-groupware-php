@@ -233,6 +233,8 @@ if ($section === 'accounts') {
     $positions = ['회장','대표','사장','부회장','부사장','전무','상무','이사','본부장','실장','부장','차장','과장','대리','주임','사원','인턴'];
     $positions = array_unique(array_merge($positions, array_column($users, 'position')));
 } elseif ($section === 'home') {
+    require_once __DIR__.'/form_helpers.php';
+    smw_seed_approval_forms($conn);
     $counts = $conn->query("SELECT
         (SELECT COUNT(*) FROM companies WHERE is_active=1) AS companies,
         (SELECT COUNT(*) FROM departments d JOIN companies c ON c.id=d.company_id WHERE d.is_active=1 AND c.is_active=1) AS departments,

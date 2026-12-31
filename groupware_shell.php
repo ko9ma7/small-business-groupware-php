@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/smw_extensions.php';
+require_once __DIR__ . '/erp_core.php';
 if (!function_exists('smw_render_shell_header')) {
     function smw_render_shell_header(string $active = '', string $subtitle = '', ?bool $isAdmin = null, string $nickname = ''): void
     {
@@ -66,6 +67,9 @@ if (!function_exists('smw_render_shell_header')) {
             ['people', 'address_book.php', 'fa-address-book', '주소록'],
         ];
         $items[] = ['schedule', 'schedule.php', 'fa-calendar-days', '일정'];
+        if (!isset($conn) || !erp_menu_access($conn,$viewer,$isAdmin)) {
+            $items = array_filter($items, static fn($item) => $item[0] !== 'erp');
+        }
         $menu = array_merge($items, [
             ['history', 'task_history.php', 'fa-clock-rotate-left', '업무 기록'],
             ['profile', 'profile.php', 'fa-user-gear', '내 정보'],

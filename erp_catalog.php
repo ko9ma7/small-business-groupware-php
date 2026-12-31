@@ -58,6 +58,27 @@ function erp_master_form(array $v, array $record): void
             <?= erp_fields($action) ?>
             <input type="hidden" name="id" value="<?= (int)($data['id'] ?? 0) ?>">
             <input type="hidden" name="version" value="<?= (int)($data['version'] ?? 0) ?>">
+            <?php if (!$partner && !$editing): ?>
+            <div class="ec-presets" hidden>
+                <label>기본 품목 불러오기
+                    <select id="ecPreset">
+                        <option value="">품목 선택</option>
+                        <?php foreach ([
+                            '자재·부품'=>[['MAT','강판','장'],['BAR','환봉','본'],['PIPE','배관 자재','m'],['ELEC','전장 부품','개'],['MTR','모터','대'],['BOLT','체결 부품','봉'],['PKG','포장재','박스']],
+                            '작업·용역'=>[['DSN','설계비','건'],['MCH','외주 가공비','건'],['INST','현장 설치비','식'],['LAB','작업 인건비','인일'],['DEL','운송비','회'],['SVC','유지보수비','월']]
+                        ] as $group=>$choices): ?>
+                        <optgroup label="<?= $group ?>">
+                            <?php foreach ($choices as [$prefix,$title,$unit]): ?>
+                            <option value="<?= $prefix ?>" data-unit="<?= $unit ?>" data-tracked="<?= $group==='자재·부품'?'1':'0' ?>"><?= $title ?></option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <button type="button" class="erp-btn" id="ecApply" disabled>입력란에 적용</button>
+                <small>코드·품목명·단위·재고 관리만 채워집니다. 규격과 단가를 확인한 뒤 등록하세요.</small>
+            </div>
+            <?php endif; ?>
             <div class="ec-fields">
                 <?php foreach ($fields as $name => $field):
                     [$label, $max] = $field;
@@ -114,11 +135,22 @@ function erp_master_list(array $v): void
     $filters = ['active' => '사용 중', 'inactive' => '사용 중지'];
     if (!$partner) $filters += ['low' => '안전 재고 이하', 'service' => '재고 미관리'];
     ?>
-    <section class="erp-panel ec-list">
+    <section class="erp-panel ec-list" <?= $partner?'':'id="item-list"' ?>>
         <?php erp_catalog_heading($kind . ' 목록', $partner ? '거래처·담당자·연락처' : '품목명·코드·규격', $filters); ?>
         <?php if (!$rows): ?>
             <p class="ec-empty">등록된 <?= $partner ? '거래처가' : '품목이' ?> 없습니다.</p>
         <?php else: ?>
+        <?php if (!$partner): ?>
+        <div class="ec-count-actions erp-row" hidden>
+            <button class="erp-btn" type="button" id="ecCount">재고 실사표 인쇄</button>
+            <small>목록에 보이는 사용 중인 재고 관리 품목만 인쇄합니다. 단가는 표시하지 않습니다.</small>
+        </div>
+        <div id="ecPaper">
+            <h2>재고 실사표　<?= smw_h($v['company']['name']) ?></h2>
+            <p><?= date('Y.m.d H:i') ?> 기준　　　 실사일 __________________　 담당자 __________________</p>
+            <table class="erp-table"><thead><tr><th>품목명 / 코드</th><th>규격 / 단위</th><th>현재고 / 안전 재고</th><th>실사 수량</th><th>차이 / 비고</th></tr></thead><tbody></tbody></table>
+        </div>
+        <?php endif; ?>
         <table class="erp-table ec-table">
             <thead><tr><th><?= $kind ?>명 / 코드</th>
                 <?php if ($partner): ?><th>사업자등록번호</th><th>담당자 / 연락처</th><th>주소 / 메모</th>

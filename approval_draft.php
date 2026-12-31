@@ -11,6 +11,8 @@ $author_id = (int)$_SESSION['uid'];
 $author = smw_current_user($conn);
 if (!$author) { header('Location: logout.php'); exit; }
 $forms = smw_approval_forms($conn, $author_id);
+$groups = [];
+foreach ($forms ?? [] as $item) $groups[$item['category']][] = $item;
 $error = '';
 $form_id = (int)($_POST['form_id'] ?? 0);
 $template_id = (int)($_POST['template_id'] ?? 0);
@@ -67,6 +69,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $conn->begin_transaction();
+        if ($form_id) {
+            $current = $conn->query("SELECT revision FROM approval_forms WHERE id=$form_id AND is_active=1 FOR UPDATE")->fetch_assoc();
+            if (!$current || (int)$current['revision'] !== (int)$form['revision']) {
+                throw new DomainException('작성 중 양식이 변경되었습니다. 작성 내용을 복사한 뒤 양식을 다시 열어 주세요.');
+            }
+        }
         $tpl = $conn->query("SELECT * FROM approval_templates WHERE id=$template_id FOR UPDATE")->fetch_assoc();
         $steps = $tpl ? array_values(array_filter(array_map('intval', [$tpl['step1_id'],$tpl['step2_id'],$tpl['step3_id']]))) : [];
         if (!$steps || count($steps) !== count(array_unique($steps)) || $conn->query('SELECT id FROM users WHERE id IN (' . implode(',', $steps) . ')')->num_rows !== count(array_unique($steps))) {
@@ -126,9 +134,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <html lang="ko">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>전자결재 상신</title>
-<script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+<script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="assets/groupware-shell.css?v=83">
 <link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css" />
-<link rel="stylesheet" href="assets/forms.css?v=2">
+<link rel="stylesheet" href="assets/forms.css?v=83">
 </head>
 <body class="gw-body min-h-screen pb-10">
     <?php smw_render_shell_header('approval', '결재 기안서 작성'); ?>
@@ -149,13 +157,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
                 <input type="hidden" name="content" id="real_content">
                 <input type="hidden" name="revision">
-                <label class="form-selection">작성 양식
-                    <select name="form_id"><option value="">자유 작성</option>
-                    <?php foreach ($forms ?? [] as $f): ?>
-                        <option value="<?= (int)$f['id'] ?>" <?= $form_id===(int)$f['id']?'selected':'' ?>><?= smw_h(($f['company_name'] ?? '공통').' · '.$f['name']) ?></option>
-                    <?php endforeach; ?>
-                    </select>
-                </label>
+                <div class="form-selection">
+                    <label>작성 양식
+                        <select name="form_id"><option value="">자유 작성</option>
+                        <?php foreach ($groups as $category=>$items): ?>
+                            <optgroup label="<?= smw_h($category) ?>">
+                            <?php foreach ($items as $f): ?>
+                                <option value="<?= (int)$f['id'] ?>" <?= $form_id===(int)$f['id']?'selected':'' ?>><?= smw_h($f['name'].' · '.($f['company_name'] ?? '공통')) ?></option>
+                            <?php endforeach; ?>
+                            </optgroup>
+                        <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <?php if ($forms): ?><button id="draftChoose" type="button" aria-haspopup="dialog">양식 찾기</button><?php endif; ?>
+                </div>
                 <?php if (!$forms): ?><p>사용 가능한 양식이 없습니다. 자유 작성으로 진행할 수 있습니다.</p><?php endif; ?>
                 <div class="form-pair">
                     <label>문서 종류<select name="doc_type" required>
@@ -193,19 +208,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <button type="submit" disabled class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-md text-lg mt-4">문서 상신하기</button>
             </form>
         </div>
+        <?php if ($forms): ?>
+            <dialog id="draftPicker" aria-labelledby="pickerHeading">
+                <header><h2 id="pickerHeading">작성 양식 찾기</h2><button type="button" data-close>닫기</button></header>
+                <input type="search" aria-label="양식 검색" placeholder="양식 이름, 회사, 입력 항목 검색" autofocus>
+                <div class="picker-list">
+                    <?php foreach ($forms as $item): ?>
+                    <button type="button" data-form-id="<?= (int)$item['id'] ?>">
+                        <strong><?= smw_h($item['name']) ?></strong>
+                        <span><?= smw_h($item['category'].' · '.($item['company_name'] ?? '전체 회사')) ?></span>
+                        <small><?= smw_h(implode(' · ', array_column($item['fields'], 'label'))) ?></small>
+                    </button>
+                    <?php endforeach; ?>
+                    <p hidden>검색 결과가 없습니다. 다른 단어를 입력해 주세요.</p>
+                </div>
+            </dialog>
+        <?php endif; ?>
     </main>
     <script id="formsData" type="application/json"><?= smw_form_json(['forms'=>$forms ?? [],'values'=>$values]) ?></script>
-    <script src="assets/forms.js?v=2"></script>
+    <script src="assets/forms.js?v=83"></script>
     <script src="https://uicdn.toast.com/editor/latest/toastui-editor-all.min.js"></script>
     <script>
         const initVal = document.getElementById('hidden_init_val').value;
-        const editor = new toastui.Editor({
+        function textOnlyEditor(html) {
+            const area = document.getElementById('editor');
+            const note = document.createElement('p');
+            const input = document.createElement('textarea');
+            input.rows = 7;
+            input.setAttribute('aria-label','상세 내용 및 사유');
+            const temp = document.createElement('template');
+            temp.innerHTML = html.replace(/<br\s*\/?>|<\/(p|div)>/gi,'\n');
+            const original = temp.content.textContent.trim();
+            input.value = original;
+            input.readOnly = !!temp.content.querySelector(':not(p,div,br)') || /<(p|div)\s/i.test(html);
+            note.textContent = input.readOnly
+                ? '서식이 있는 원문을 보호하기 위해 본문을 읽기 전용으로 열었습니다. 편집하려면 새로고침하세요.'
+                : '서식 편집기를 불러오지 못했습니다. 일반 텍스트로 작성할 수 있습니다.';
+            area.append(note,input);
+            return {
+                getHTML() {
+                    if (input.value === original) return html;
+                    const text = document.createElement('p');
+                    text.textContent = input.value;
+                    return '<p>'+text.innerHTML.replace(/\n/g,'<br>')+'</p>';
+                }
+            };
+        }
+        const editor = window.toastui?.Editor ? new toastui.Editor({
             el: document.querySelector('#editor'), height: '400px', initialEditType: 'wysiwyg', previewStyle: 'vertical',
             hooks: { addImageBlobHook: async (blob, callback) => { const fd = new FormData(); fd.append('file', blob); fd.append('smw_csrf', <?= json_encode(smw_csrf_token()) ?>); try { const res = await fetch('upload_image.php', {method:'POST', body:fd}).then(r=>r.json()); if(res.success) callback(res.url, 'Image'); } catch(e) {} } }
-        });
-        
-        // 재기안 시 에디터에 기존 HTML을 붓습니다
-        if(initVal) { editor.setHTML(initVal); }
+        }) : textOnlyEditor(initVal);
+
+        if(initVal && editor.setHTML) editor.setHTML(initVal);
 
         const submit = document.querySelector('#draftForm button[type=submit]');
         submit.disabled = <?= $templates?'false':'true' ?>;

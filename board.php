@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_post'])) {
 </head>
 <body class="gw-body min-h-screen pb-10">
 
-    <?php smw_render_shell_header('board', '사내 통합 게시판', $is_admin); ?>
+    <?php smw_render_shell_header('board', '사내 통합 게시판', (bool)($u_info['is_admin'] ?? false)); ?>
 
     <div class="max-w-6xl mx-auto mt-8 px-4">
         

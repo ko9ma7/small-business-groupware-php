@@ -36,7 +36,7 @@ $admin = (int)$user['is_admin'] === 1;
 $notice = $error = $stop = '';
 $cid = 0;
 $tab = 'home';
-$tabs = ['home'=>'업무 현황','week'=>'주간 처리 일정','docs'=>'거래 문서','partners'=>'거래처','items'=>'품목','stock'=>'재고','balances'=>'수금·지급'];
+$tabs = ['home'=>'업무 현황','monitor'=>'경영 현황','week'=>'주간 처리 일정','docs'=>'거래 문서','partners'=>'거래처','items'=>'품목','stock'=>'재고','balances'=>'수금·지급'];
 $companies = [];
 $old = [];
 $today = date('Y-m-d');
@@ -52,6 +52,11 @@ try {
         erp_install($conn);
     }
     $companies = erp_companies($conn,$user);
+    if (!$companies && $admin && $_SERVER['REQUEST_METHOD']==='GET' && !isset($_GET['csv'])) {
+        $_SESSION['org_message'] = ['error','ERP를 사용하려면 사업자를 등록하거나 기존 사업자를 사용 중으로 바꾸세요.'];
+        header('Location: organization_admin.php?tab=companies',true,303);
+        exit;
+    }
     erp_check((bool)$companies,$admin ? '먼저 사업자를 등록하거나 사용 상태로 변경해 주세요.' : 'ERP 권한이 없습니다. 포털 관리자에게 사업자 소속과 ERP 권한을 요청하세요.');
     $last = $_SESSION['erp_company'][$uid] ?? 0;
     $accessSettings = $admin && ($_GET['tab']??'')==='access';
@@ -103,6 +108,13 @@ try {
     if (!$post && isset($_GET['csv'])) erp_csv($v);
 } catch (DomainException $e) {
     $conn->rollback();
+    // A stale bookmark after revocation should lead back to the portal on shared
+    // hosting. Do not redirect writes, exports or access to a different company.
+    if (!$admin && !$companies && $_SERVER['REQUEST_METHOD']==='GET' && !isset($_GET['csv'])) {
+        $_SESSION['erp_denied'] = true;
+        header('Location: index.php',true,303);
+        exit;
+    }
     http_response_code(403);
     $stop = $e->getMessage();
 } catch (Throwable $e) {
@@ -121,12 +133,16 @@ $asset = $tab==='docs' ? 'documents' : (in_array($tab,['access','partners','item
 <link rel="stylesheet" href="assets/groupware-shell.css?v=82">
 <link rel="stylesheet" href="assets/erp.css?v=82">
 <?php if ($asset): ?>
-<link rel="stylesheet" href="assets/erp-<?= $asset ?>.css?v=82">
-<script src="assets/erp-<?= $asset ?>.js?v=82" defer></script>
+<link rel="stylesheet" href="assets/erp-<?= $asset ?>.css?v=83">
+<script src="assets/erp-<?= $asset ?>.js?v=83" defer></script>
 <?php endif; ?>
 <link rel="stylesheet" href="assets/erp-workspace.css?v=82">
 <link rel="stylesheet" href="assets/erp-finder.css?v=82">
 <?php if ($tab==='review'): ?><link rel="stylesheet" href="assets/erp-review.css?v=82"><?php endif; ?>
+<?php if ($tab==='monitor' && !$stop): ?>
+<link rel="stylesheet" href="assets/erp-monitor.css?v=83">
+<script defer src="assets/erp-monitor.js?v=83"></script>
+<?php endif; ?>
 <script defer src="assets/erp-workspace.js?v=82"></script>
 <script defer src="assets/erp-finder.js?v=82"></script>
 </head>
@@ -146,6 +162,7 @@ $asset = $tab==='docs' ? 'documents' : (in_array($tab,['access','partners','item
 if ($tab==='docs') erp_documents($v);
 elseif ($tab==='home') erp_home($v);
 elseif ($tab==='week') erp_week($v);
+elseif ($tab==='monitor') erp_monitor($v);
 elseif ($tab==='balances') erp_balances($v);
 elseif ($tab==='review') erp_review($v);
 elseif ($tab==='history') erp_history($v);
@@ -154,7 +171,7 @@ else {
     if ($tab==='stock') erp_replenish($v);
     erp_catalog($v);
 }
-if (!in_array($tab,['home','week','access','review'],true) && !isset($_GET['id']) && !isset($_GET['edit']) && !isset($_GET['new'])):
+if (!in_array($tab,['home','week','monitor','access','review'],true) && !isset($_GET['id']) && !isset($_GET['edit']) && !isset($_GET['new'])):
     $params = ['csv'=>1];
     if ($tab==='stock' && !empty($_GET['item_id'])) $params['item_id']=(int)$_GET['item_id'];
 ?>

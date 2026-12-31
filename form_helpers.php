@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/form_catalog.php';
 const SMW_DOC_TYPES = ['draft'=>'일반 기안서', 'proposal'=>'비용 품의서', 'leave'=>'휴가 신청서'];
 const SMW_FIELD_TYPES = ['text'=>'한 줄', 'memo'=>'여러 줄', 'number'=>'숫자', 'date'=>'날짜', 'choice'=>'목록 선택'];
 
@@ -77,9 +78,12 @@ function smw_form_snapshot(array $form, array $values): string
 // An unconfigured installation retains the previous free-text draft flow.
 function smw_approval_forms(mysqli $conn, ?int $authorId): ?array
 {
-    $sql = "SELECT f.*, c.name AS company_name FROM approval_forms f LEFT JOIN companies c ON c.id=f.company_id";
+    smw_seed_approval_forms($conn);
+    $sql = "SELECT f.*, c.name AS company_name, (t.setting_key IS NOT NULL) AS trashed
+        FROM approval_forms f LEFT JOIN companies c ON c.id=f.company_id
+        LEFT JOIN site_settings t ON t.setting_key=CONCAT('smw_form_trash_', f.id)";
     if ($authorId !== null) {
-        $sql .= " WHERE f.is_active=1 AND (f.company_id IS NULL OR (c.is_active=1 AND EXISTS (
+        $sql .= " WHERE f.is_active=1 AND t.setting_key IS NULL AND (f.company_id IS NULL OR (c.is_active=1 AND EXISTS (
             SELECT 1 FROM user_org_assignments a WHERE a.company_id=f.company_id AND a.user_id=$authorId)))";
     }
     try {
@@ -90,10 +94,20 @@ function smw_approval_forms(mysqli $conn, ?int $authorId): ?array
         return null;
     }
     $forms = [];
+    $categories = array_column(smw_form_catalog(), 'category', 'name');
+    $specific = [];
     while ($row = $records->fetch_assoc()) {
+        $row['category'] = $categories[$row['name']] ?? '직접 만든 양식';
+        if ($row['company_id']) $specific[$row['name']] = true;
         $row['fields'] = smw_form_fields((array)json_decode($row['fields_json'], true));
         unset($row['fields_json']);
         $forms[$row['id']] = $row;
+    }
+    if ($authorId !== null) {
+        // Prefer a company route over the common starter when both are visible.
+        foreach ($forms as $id=>$form) {
+            if (!$form['company_id'] && isset($specific[$form['name']], $categories[$form['name']])) unset($forms[$id]);
+        }
     }
     return $forms;
 }

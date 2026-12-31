@@ -25,6 +25,49 @@
         });
     }
 
+    const preview = document.getElementById('formsPreview');
+    function showPreview(name, type, fields) {
+        if (type === 'leave') {
+            fields = [...['휴가 시작일','휴가 종료일'].map(label => ({label, type:'date', required:true})), ...fields];
+        }
+        preview.querySelector('h2').textContent = (name || '새 양식') + ' · 미리보기';
+        render(preview.querySelector('.form-pair'), fields);
+        preview.showModal();
+    }
+    if (preview) preview.querySelector('button').onclick = () => preview.close();
+
+    const catalog = document.getElementById('formCatalog');
+    if (catalog) {
+        const search = document.getElementById('formSearch');
+        const category = document.getElementById('formCategory');
+        const status = document.getElementById('formStatus');
+        const normalize = text => text.toLowerCase().replace(/\s+/g,'');
+        const entries = Array.from(catalog.querySelectorAll('.form-entry'), row => {
+            const item = data[row.dataset.id];
+            const text = normalize([item.name,item.company_name || '전체 회사',item.category,...item.fields.map(f=>f.label)].join(' '));
+            row.querySelector('[data-preview]').onclick=()=>showPreview(item.name,item.doc_type,item.fields);
+            return {row,text};
+        });
+        function filter() {
+            const keyword = normalize(search.value);
+            let count = 0;
+            for (const {row,text} of entries) {
+                row.hidden = (status.value==='current' ? row.dataset.state==='trash' : row.dataset.state!==status.value)
+                    || (category.value && row.dataset.category!==category.value) || !text.includes(keyword);
+                if (!row.hidden) ++count;
+            }
+            document.getElementById('formCount').textContent = '양식 ' + count + '개';
+            document.getElementById('formEmpty').hidden = count>0;
+        }
+        search.oninput = category.onchange = status.onchange = filter;
+        filter();
+        catalog.addEventListener('submit',event=>{
+            if (event.submitter?.value !== 'trash') return;
+            const item = data[event.target.closest('.form-entry').dataset.id];
+            if (!confirm('‘'+item.name+'’ 양식을 휴지통으로 옮길까요? 기본 결재선 연결이 해제됩니다. 기존 문서는 유지됩니다.')) event.preventDefault();
+        });
+        return;
+    }
     if (draft) {
         const controls = draft.elements;
         const dates = document.getElementById('leavePeriod');
@@ -60,6 +103,35 @@
         controls.form_id.addEventListener('change', () => apply(true));
         controls.doc_type.addEventListener('change', showPeriod);
         controls.leave_start.addEventListener('change', showPeriod);
+        const picker = document.getElementById('draftPicker');
+        if (picker) {
+            const search = picker.querySelector('input');
+            const buttons = [...picker.querySelectorAll('[data-form-id]')];
+            function filter() {
+                const term = search.value.toLowerCase().replace(/\s+/g,'');
+                let count=0;
+                for (const button of buttons) {
+                    button.hidden = !button.textContent.toLowerCase().replace(/\s+/g,'').includes(term);
+                    if (!button.hidden) count++;
+                }
+                picker.querySelector('p').hidden = count>0;
+            }
+            document.getElementById('draftChoose').onclick = () => {
+                search.value='';
+                filter();
+                picker.showModal();
+            };
+            search.oninput = filter;
+            picker.querySelector('[data-close]').onclick = () => picker.close();
+            for (const button of buttons) {
+                button.onclick = () => {
+                    controls.form_id.value = button.dataset.formId;
+                    apply(true);
+                    picker.close();
+                    controls.form_id.focus();
+                };
+            }
+        }
         apply(false);
         return;
     }
@@ -67,7 +139,6 @@
     const builder = document.getElementById('builder');
     const rows = document.getElementById('fieldRows');
     const add = document.getElementById('addField');
-    const preview = document.getElementById('formsPreview');
     function renumber() {
         Array.from(rows.children).forEach((row, i) => {
             row.querySelectorAll('[data-key]').forEach(field => {
@@ -126,13 +197,8 @@
             options: row.querySelector('[data-key=options]').value,
             required: row.querySelector('[data-key=required]').checked
         }));
-        if (builder.elements.doc_type.value === 'leave') {
-            fields.unshift(...['휴가 시작일','휴가 종료일'].map(label => ({label, type:'date', required:true})));
-        }
-        render(preview.querySelector('.form-pair'), fields);
-        preview.showModal();
+        showPreview(builder.elements.name.value,builder.elements.doc_type.value,fields);
     };
-    preview.querySelector('button').onclick = () => preview.close();
     const save = builder.querySelector('button[type=submit]');
     save.disabled = false;
     builder.addEventListener('submit', () => { save.disabled = true; });

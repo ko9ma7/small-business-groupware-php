@@ -18,6 +18,7 @@ function erp_finder(mysqli $db, array $v, array $tabs): array
     }
     $add('미수금 확인','기한이 지난 매출','바로가기',erp_url('balances',['late'=>1,'kind'=>'sale']));
     $add('미지급금 확인','기한이 지난 매입','바로가기',erp_url('balances',['late'=>1,'kind'=>'purchase']));
+    $add('재고 실사표','안전 재고 이하 품목 확인과 실사표 인쇄','바로가기',erp_url('items',['low'=>1]).'#item-list');
     $add('재고 보충','입출고 예정과 발주 검토','바로가기',erp_url('stock').'#replenish');
     foreach (['partners','items'] as $key) {
         $rows = $v[$key] ?? erp_rows($db,$key==='partners' ? 'SELECT id,name,code FROM erp_partners WHERE company_id=?'
@@ -34,6 +35,7 @@ function erp_finder(mysqli $db, array $v, array $tabs): array
 function erp_tips(): array
 {
     return [
+        'monitor'=>['경영 현황 읽기','사업자와 기간을 선택하고 직전 기간과 매출·매입을 비교하세요. 미정산 잔액과 승인 대기는 현재 기준입니다. 날짜별 금액을 CSV로 받거나 그래프를 함께 인쇄할 수 있습니다.'],
         'week'=>['이번 주 처리 순서','문서의 거래 기한을 기준으로 모았습니다. 확정 전에는 입출고 일정을, 거래 확정 후에는 남은 수금·지급액을 확인하세요. 회의 화면에는 거래 금액이 자동으로 표시되지 않습니다.'],
         'home'=>['오늘 처리할 일','기한을 넘긴 건부터 확인하세요. 처리 목록에서 문서를 열면 상태에 따라 다음 작업이 표시됩니다.'],
         'docs'=>['견적부터 수금까지','견적을 승인받은 뒤 수주로 전환하세요. 수주와 발주는 별도 승인이 필요합니다. 입출고 확정 전에는 재고가 바뀌지 않습니다.'],
@@ -51,6 +53,7 @@ function erp_icon(string $key): string
 {
     $paths = [
         'home'=>'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+        'monitor'=>'M3 3v18h18 M7 17v-4 M12 17V7 M17 17V4',
         'week'=>'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M8 14h2 M14 14h2 M8 17h2',
         'docs'=>'M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4',
         'partners'=>'M4 21V5l10-2v18 M14 9h6v12 M2 21h20 M8 8h2 M8 12h2 M8 16h2',
@@ -80,6 +83,10 @@ function erp_workspace(array $v,array $tabs,array $companies,array $finder): voi
         <form method="get">
             <input type="hidden" name="tab" value="<?= !$v['admin'] && in_array($tab,['review','history'],true) ? 'home' : $tab ?>">
             <?php if ($tab==='week'): ?><input type="hidden" name="date" value="<?= smw_h($v['week_date']) ?>"><?php endif; ?>
+            <?php if ($tab==='monitor'): ?>
+            <input type="hidden" name="from" value="<?= smw_h($v['monitor']['from']) ?>">
+            <input type="hidden" name="to" value="<?= smw_h($v['monitor']['to']) ?>">
+            <?php endif; ?>
             <label for="erp-company">사업자 선택</label>
             <select id="erp-company" name="company" autocomplete="off">
             <?php foreach ($companies as $org): ?><option value="<?= (int)$org['id'] ?>" <?= $org['id']==$company['id']?'selected':'' ?>><?= smw_h($org['name'].' · '.$org['code']) ?></option><?php endforeach; ?>
@@ -89,7 +96,7 @@ function erp_workspace(array $v,array $tabs,array $companies,array $finder): voi
         <button class="ew-show" type="button" aria-expanded="false" aria-controls="ewNav"><?= erp_icon('menu') ?> ERP 메뉴</button>
         </div>
         <nav id="ewNav" aria-label="ERP 업무">
-        <?php foreach (['업무'=>['home','week','docs','balances'],'거래·물류'=>['partners','items','stock'],'관리'=>['review','history','access']] as $group=>$keys):
+        <?php foreach (['업무'=>['home','monitor','week','docs','balances'],'거래·물류'=>['partners','items','stock'],'관리'=>['review','history','access']] as $group=>$keys):
             if (!array_intersect($keys,array_keys($tabs))) continue; ?>
             <span><?= $group ?></span>
             <?php foreach ($keys as $key): if (!isset($tabs[$key])) continue; ?>

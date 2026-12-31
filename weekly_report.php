@@ -7,6 +7,12 @@ function smw_meeting_date($date, string $fallback): string
         && checkdate((int)$p[2], (int)$p[3], (int)$p[1]) ? $date : $fallback;
 }
 
+function smw_meeting_periods(mysqli $db, string $date, $basis): array
+{
+    return in_array($basis, ['previous_current','current_next'], true)
+        ? smw_calculate_weekly_periods($date, $basis) : smw_weekly_periods($db, $date);
+}
+
 // Matches the existing weekly report policy. Portal administration alone does not expand it.
 function smw_report_scope(array $user): string
 {
@@ -45,7 +51,7 @@ function smw_meeting_people(iterable $tasks, array $images, string $actualEnd): 
         smw_add_result_items($entry['results'],(string)$r['result_content'],$r['target_date']);
         unset($entry);
         foreach ($images[$r['id']]??[] as $img_path) {
-            $people[$id]['images'][$img_path]=['path' => $img_path,'title'=>$summary,'project'=>$project,'date'=>smw_meeting_dates([$r['target_date']])];
+            $people[$id]['images'][$period.'|'.$img_path]=['period'=>$period,'path' => $img_path,'title'=>$summary,'project'=>$project,'date'=>smw_meeting_dates([$r['target_date']])];
         }
     }
     foreach ($people as &$person) {
