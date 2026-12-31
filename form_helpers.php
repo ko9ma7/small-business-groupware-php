@@ -3,6 +3,15 @@ require_once __DIR__.'/form_catalog.php';
 const SMW_DOC_TYPES = ['draft'=>'일반 기안서', 'proposal'=>'비용 품의서', 'leave'=>'휴가 신청서'];
 const SMW_FIELD_TYPES = ['text'=>'한 줄', 'memo'=>'여러 줄', 'number'=>'숫자', 'date'=>'날짜', 'choice'=>'목록 선택'];
 
+const SMW_FORM_EVIDENCE = ['optional'=>'첨부 선택', 'required'=>'첨부 필수', 'off'=>'첨부 사용 안 함'];
+
+function smw_form_check_evidence(string $policy, int $count): void
+{
+    if (!isset(SMW_FORM_EVIDENCE[$policy])) throw new DomainException('증빙 설정을 확인해 주세요.');
+    if ($policy === 'required' && !$count) throw new DomainException('견적서 또는 증빙 파일을 한 개 이상 첨부해 주세요.');
+    if ($policy === 'off' && $count) throw new DomainException('이 양식은 별도 증빙 첨부를 사용하지 않습니다.');
+}
+
 function smw_form_starters(): array
 {
     return [
@@ -70,6 +79,12 @@ function smw_form_snapshot(array $form, array $values): string
                 || ($field['type'] === 'number' && !preg_match('/^-?\d+(\.\d+)?$/D', $value))))) {
             throw new DomainException('입력 내용을 확인해 주세요. ' . $field['label']);
         }
+        if ($field['type'] === 'number' && preg_match('/(금액|단가|예산|비용).*원/u', $field['label'])) {
+            // Keep all digits, including decimal places, without converting to a float.
+            $parts = explode('.', $value);
+            $parts[0] = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $parts[0]);
+            $value = implode('.', $parts);
+        }
         $html .= '<tr><th>' . smw_h($field['label']) . '</th><td>' . nl2br(smw_h($value)) . '</td></tr>';
     }
     return $html . '</tbody></table>';
@@ -79,8 +94,10 @@ function smw_form_snapshot(array $form, array $values): string
 function smw_approval_forms(mysqli $conn, ?int $authorId): ?array
 {
     smw_seed_approval_forms($conn);
-    $sql = "SELECT f.*, c.name AS company_name, (t.setting_key IS NOT NULL) AS trashed
+    $sql = "SELECT f.*, c.name AS company_name, (t.setting_key IS NOT NULL) AS trashed,
+            COALESCE(e.setting_value,'optional') AS evidence_policy
         FROM approval_forms f LEFT JOIN companies c ON c.id=f.company_id
+        LEFT JOIN site_settings e ON e.setting_key=CONCAT('smw_evidence_', f.id)
         LEFT JOIN site_settings t ON t.setting_key=CONCAT('smw_form_trash_', f.id)";
     if ($authorId !== null) {
         $sql .= " WHERE f.is_active=1 AND t.setting_key IS NULL AND (f.company_id IS NULL OR (c.is_active=1 AND EXISTS (

@@ -294,7 +294,7 @@ function org_staff_picker(array $users, string $field): void
     <title>회사·사업부·결재선 관리 - <?= smw_h($portal_identity['name']) ?></title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="assets/smw-extension.css?v=1">
-    <link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=84">
     <link rel="stylesheet" href="assets/organization-admin.css?v=82">
     <script src="assets/organization-admin.js?v=82" defer></script>
 </head>
@@ -311,12 +311,12 @@ function org_staff_picker(array $users, string $field): void
             default => '기존 사업자를 수정하거나 새 사업자와 소속 직원을 함께 등록할 수 있습니다.'
         } ?></p></div>
         <?php if ($tab === 'approvals'): ?><a class="ex-button" href="form_admin.php">결재 양식 관리</a>
-        <?php elseif ($tab === 'relations'): ?><a class="ex-button" href="weekly_presentation.php">주간 보고 보기</a>
+        <?php elseif ($tab === 'relations' && smw_module_shown('weekly')): ?><a class="ex-button" href="weekly_presentation.php">주간 보고 보기</a>
         <?php elseif ($tab === 'people' && $selected): ?><a class="ex-button" href="erp.php?company=<?= $selected ?>&amp;tab=access">ERP 권한 설정</a>
         <?php else: ?><a class="ex-button primary" href="business_setup.php">사업자 빠른 등록</a><?php endif; ?>
     </section>
     <?php if($message): ?><div class="ex-message <?= smw_h($message[0]) ?>" role="status"><?= smw_h($message[1]) ?></div><?php endif; ?>
-    <nav class="ex-tabs" aria-label="조직 관리 탭">
+    <nav class="ex-tabs gw-tabs" aria-label="조직 관리 탭">
         <?php foreach (['companies'=>'회사', 'departments'=>'사업부', 'people'=>'직원 소속', 'relations'=>'보고 관계', 'approvals'=>'결재선'] as $key => $title): ?>
             <a <?= $tab === $key ? 'class="active" aria-current="page"' : '' ?> href="?tab=<?= $key ?>&amp;company_id=<?= $selected ?>"><?= $title ?></a>
         <?php endforeach; ?>

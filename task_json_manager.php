@@ -94,98 +94,73 @@ if($is_admin == 1) {
 <html lang="ko">
 <head>
     <meta charset="UTF-8"><title>업무 데이터 일괄 관리 (JSON)</title>
-    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+    <link rel="stylesheet" href="assets/legacy-pages.css?v=84">
 </head>
 <body class="gw-body">
     <?php smw_render_shell_header('data', '업무 데이터 관리', (bool)$is_admin, $viewer['nickname']); ?>
-    <main class="max-w-4xl mx-auto py-10 px-4 space-y-8">
+    <main class="gw-page legacy-page">
+        <header class="gw-page-head">
+            <h1>업무 데이터 관리</h1>
+            <a class="gw-btn" href="task_history.php">업무 기록 보기</a>
+        </header>
         <?php if($import_msg): ?>
-        <div class="bg-emerald-100 border-l-4 border-emerald-500 p-4 text-emerald-800 font-bold shadow-md rounded">
-            <?= $import_msg ?>
-        </div>
+            <p class="legacy-status" role="status"><?= smw_h($import_msg) ?></p>
         <?php endif; ?>
 
-        <section class="bg-white p-6 rounded-xl shadow-md border-t-4 border-blue-500">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-bold text-gray-800"><i class="fa-solid fa-file-export text-blue-600 mr-2"></i>Step 1. 원본 데이터 추출 (Export)</h2>
-                <span class="bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded-full font-bold">대상 지정 가능</span>
-            </div>
-            <p class="text-sm text-gray-500 mb-6">오타가 있거나 수정이 필요한 직원의 업무를 선택하여 JSON으로 내려받으세요.</p>
-            
-            <form action="task_json_manager.php" method="GET" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+        <section class="legacy-panel legacy-pad">
+            <h2>업무 내보내기</h2>
+            <p class="legacy-note">선택한 기간의 업무를 JSON 파일로 내려받습니다.</p>
+            <form action="task_json_manager.php" method="GET" class="legacy-fields transfer-fields">
                 <input type="hidden" name="action" value="export">
                 <?php if($is_admin == 1): ?>
                 <div>
-                    <label class="block text-xs font-bold text-gray-600 mb-1">추출 대상</label>
-                    <select name="user_id" class="w-full p-2 border rounded text-sm bg-gray-50 font-bold">
+                    <label for="user_id">직원</label>
+                    <select id="user_id" name="user_id">
                         <?php foreach($user_list as $u): ?>
-                        <option value="<?= $u['id'] ?>" <?= $u['id'] == $my_uid ? 'selected' : '' ?>><?= $u['nickname'] ?> (<?= $u['position'] ?>)</option>
+                        <option value="<?= $u['id'] ?>" <?= $u['id'] == $my_uid ? 'selected' : '' ?>><?= smw_h($u['nickname']) ?> (<?= smw_h($u['position']) ?>)</option>
                         <?php endforeach; ?>
                     </select>
                 </div>
                 <?php endif; ?>
                 <div>
-                    <label class="block text-xs font-bold text-gray-600 mb-1">시작일</label>
-                    <input type="date" name="s_date" value="<?= date('Y-m-d', strtotime('-7 days')) ?>" class="w-full p-2 border rounded text-sm" required>
+                    <label for="s_date">시작일</label>
+                    <input type="date" id="s_date" name="s_date" value="<?= date('Y-m-d', strtotime('-7 days')) ?>" required>
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-gray-600 mb-1">종료일</label>
-                    <input type="date" name="e_date" value="<?= date('Y-m-d') ?>" class="w-full p-2 border rounded text-sm" required>
+                    <label for="e_date">종료일</label>
+                    <input type="date" id="e_date" name="e_date" value="<?= date('Y-m-d') ?>" required>
                 </div>
-                <button type="submit" class="bg-blue-600 text-white font-bold py-2 rounded hover:bg-blue-700 shadow-md transition">
-                    <i class="fa-solid fa-download mr-1"></i> 파일 추출
-                </button>
+                <button type="submit" class="gw-btn"><i class="fa-solid fa-download" aria-hidden="true"></i> JSON 다운로드</button>
             </form>
         </section>
 
-        <section class="bg-white p-6 rounded-xl shadow-md border-t-4 border-emerald-500">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-bold text-gray-800"><i class="fa-solid fa-wand-magic-sparkles text-emerald-600 mr-2"></i>Step 2. 교정된 데이터 반영 (Import)</h2>
-                <span class="bg-emerald-100 text-emerald-700 text-xs px-2 py-1 rounded-full font-bold">자동 분류 등록</span>
-            </div>
-            <p class="text-sm text-gray-500 mb-6">Gemini를 통해 교정된 파일을 업로드하세요. **다른 사람의 데이터라도 선택한 사용자에게 새롭게 등록**됩니다.</p>
-            
-            <form action="task_json_manager.php" method="POST" enctype="multipart/form-data" class="space-y-4">
+        <section class="legacy-panel legacy-pad">
+            <h2>업무 가져오기</h2>
+            <p class="legacy-note">선택한 직원의 기존 업무와 ID가 같으면 내용을 수정합니다. 다른 직원의 업무이거나 ID가 없으면 새로 등록합니다.</p>
+            <form action="task_json_manager.php" method="POST" enctype="multipart/form-data" class="legacy-fields transfer-fields">
                 <input type="hidden" name="action" value="import">
                 <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
-                <div class="flex gap-4 items-center mb-2">
-                    <div class="w-1/3">
-                        <label class="block text-xs font-bold text-gray-600 mb-1">데이터를 넣어줄 계정 (반영 대상)</label>
-                        <select name="target_user_id" class="w-full p-2 border border-emerald-300 rounded text-sm bg-emerald-50 font-bold text-emerald-800">
-                            <?php foreach($user_list as $u): ?>
-                            <option value="<?= $u['id'] ?>" <?= $u['id'] == $my_uid ? 'selected' : '' ?>><?= $u['nickname'] ?> (<?= $u['position'] ?>)</option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="flex-grow pt-5">
-                        <p class="text-xs text-amber-600 font-bold"><i class="fa-solid fa-circle-exclamation mr-1"></i> 팁: 테스트 계정을 선택하면 안전하게 미리 확인해볼 수 있습니다.</p>
-                    </div>
+                <div>
+                    <label for="target_user_id">반영 대상</label>
+                    <select id="target_user_id" name="target_user_id">
+                        <?php if ($is_admin !== 1): ?>
+                            <option value="<?= $my_uid ?>"><?= smw_h($viewer['nickname']) ?> (나)</option>
+                        <?php endif; ?>
+                        <?php foreach($user_list as $u): ?>
+                        <option value="<?= $u['id'] ?>" <?= $u['id'] == $my_uid ? 'selected' : '' ?>><?= smw_h($u['nickname']) ?> (<?= smw_h($u['position']) ?>)</option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
-                <div class="border-2 border-dashed border-gray-200 rounded-lg p-10 text-center hover:border-emerald-400 transition bg-gray-50 group">
-                    <input type="file" name="json_file" id="json_file" class="hidden" accept=".json" required onchange="updateFileName(this)">
-                    <label for="json_file" class="cursor-pointer">
-                        <i class="fa-solid fa-file-circle-check text-5xl text-gray-300 mb-4 block group-hover:text-emerald-500 transition"></i>
-                        <span id="file_name_display" class="text-gray-500 font-bold">교정 완료된 JSON 파일을 여기에 넣어주세요.</span>
-                    </label>
+                <div class="transfer-file">
+                    <label for="json_file">JSON 파일</label>
+                    <input type="file" name="json_file" id="json_file" accept=".json" required>
                 </div>
-                <div class="flex justify-end">
-                    <button type="submit" class="bg-emerald-600 text-white font-bold px-10 py-4 rounded-xl shadow-xl hover:bg-emerald-700 transition transform hover:scale-105">
-                        <i class="fa-solid fa-upload mr-1"></i> 데이터 일괄 반영하기
-                    </button>
-                </div>
+                <button type="submit" class="gw-btn gw-primary"><i class="fa-solid fa-upload" aria-hidden="true"></i> 업무 일괄 반영</button>
             </form>
         </section>
     </main>
-
-    <script>
-        function updateFileName(input) {
-            const fileName = input.files[0] ? input.files[0].name : "파일을 선택하세요.";
-            document.getElementById('file_name_display').innerText = fileName;
-            document.getElementById('file_name_display').classList.add('text-emerald-600');
-        }
-    </script>
 </body>
 </html>

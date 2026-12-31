@@ -62,7 +62,7 @@ $payload=['people'=>$people,'periods'=>$periodInfo,'date'=>$date,'meeting'=>$mee
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>주간 회의 · <?= smw_h($meeting) ?></title>
-<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
 <link rel="stylesheet" href="assets/weekly.css?v=83">
 <link rel="stylesheet" href="assets/weekly-comments.css?v=82">
 <script defer src="assets/weekly.js?v=83"></script>
@@ -89,7 +89,7 @@ $payload=['people'=>$people,'periods'=>$periodInfo,'date'=>$date,'meeting'=>$mee
                 <summary>회의 도구 <span aria-hidden="true">▾</span></summary>
                 <div>
                     <a href="weekly_presentation.php">정기 회의 기준으로 보기</a>
-                    <a href="daily.php">일일 업무 작성</a>
+                    <?php if (smw_module_shown('daily')): ?><a href="daily.php">일일 업무 작성</a><?php endif; ?>
                     <?php if ($people): ?>
                     <a href="export_excel.php?date=<?= $date ?>&amp;basis=<?= $basis ?>">엑셀로 저장</a>
                     <button id="wpZip">슬라이드 이미지 ZIP</button>
@@ -106,7 +106,7 @@ $payload=['people'=>$people,'periods'=>$periodInfo,'date'=>$date,'meeting'=>$mee
         <h2><?= $failed?'회의 자료를 불러오지 못했습니다.':'이 기간에 볼 수 있는 보고가 없습니다.' ?></h2>
         <p><?= $start ?> ~ <?= $end ?> · <?= $failed?'잠시 후 다시 열어 주세요.':'날짜와 보고 관계를 확인하거나 일일 업무를 등록하세요.' ?></p>
         <a href="?date=<?= $ref->modify('-7 days')->format('Y-m-d') ?>&amp;basis=<?= $basis ?>">지난주 보기</a>
-        <a href="daily.php">일일 업무 작성</a>
+        <?php if (smw_module_shown('daily')): ?><a href="daily.php">일일 업무 작성</a><?php endif; ?>
         <?php if ($admin): ?><a href="organization_admin.php?tab=relations">보고 관계 관리</a><?php endif; ?>
     </section>
     <?php else: ?>

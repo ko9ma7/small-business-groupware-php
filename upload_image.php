@@ -10,7 +10,16 @@ if (!isset($_SESSION['uid'])) {
     echo json_encode(["success" => false, "message" => "권한이 없습니다."]);
     exit; 
 }
+require __DIR__ . '/db_conn.php';
+require_once __DIR__ . '/module_options.php';
+smw_module_guard($conn);
 smw_verify_csrf();
+$source = $_GET['source'] ?? '';
+if ($source !== '' && (!in_array($source, ['approval','daily','board'], true) || !smw_module_enabled($source))) {
+    http_response_code(403);
+    echo json_encode(['success'=>false,'message'=>'사용이 중지된 기능입니다.']);
+    exit;
+}
 
 $upload_dir = 'uploads/boards/';
 if (!is_dir($upload_dir)) {
@@ -32,16 +41,22 @@ if (!$valid) {
 $file_tmp = $file['tmp_name'];
 $dest_path = '';
 $img = null;
-if ($ext === 'jpg' || $ext === 'jpeg') {
+if ($source === 'approval' && $ext === 'webp') {
+    // Already converted in the editor. Avoid a second lossy encode.
+    if (!@getimagesize($file_tmp)) {
+        echo json_encode(['success'=>false,'message'=>'이미지를 읽을 수 없습니다.']);
+        exit;
+    }
+} elseif (($ext === 'jpg' || $ext === 'jpeg') && function_exists('imagecreatefromjpeg')) {
     $img = @imagecreatefromjpeg($file_tmp);
-} elseif ($ext === 'png') {
+} elseif ($ext === 'png' && function_exists('imagecreatefrompng')) {
     $img = @imagecreatefrompng($file_tmp);
     if ($img) {
         @imagepalettetotruecolor($img);
         @imagealphablending($img, true);
         @imagesavealpha($img, true);
     }
-} elseif ($ext === 'webp') {
+} elseif ($ext === 'webp' && function_exists('imagecreatefromwebp')) {
     $img = @imagecreatefromwebp($file_tmp);
 }
 
@@ -49,6 +64,9 @@ if ($img && function_exists('imagewebp')) {
     $dest_path = $upload_dir . smw_safe_upload_name('webp');
     $saved = @imagewebp($img, $dest_path, 80);
     @imagedestroy($img);
+} elseif ($source === 'approval' && $ext !== 'webp') {
+    echo json_encode(['success'=>false,'message'=>'본문 이미지를 WebP로 변환하지 못했습니다.']);
+    exit;
 } else {
     $dest_path = $upload_dir . smw_safe_upload_name($ext);
     $saved = move_uploaded_file($file_tmp, $dest_path);

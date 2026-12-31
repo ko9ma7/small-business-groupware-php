@@ -10,6 +10,9 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
     require __DIR__ . '/db_conn.php';
 }
 
+require_once __DIR__ . '/module_options.php';
+smw_module_guard($conn);
+
 function smw_h($value): string
 {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');

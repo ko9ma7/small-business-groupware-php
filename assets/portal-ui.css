@@ -1,0 +1,98 @@
+/* Shared page frame, actions and section navigation. Presentation and print retain their own layout. */
+@media screen {
+    body.gw-body {
+        --gw-gutter:20px; --gw-start:24px; --gw-gap:18px; --gw-control:44px;
+        --gw-outline:#bbc9da; --gw-hover:#eff5fd; --gw-heading:24px;
+        --gw-radius:8px; --gw-field:6px;
+        --daily-blue:var(--gw-blue); --daily-navy:var(--gw-navy); --daily-line:var(--gw-line);
+        accent-color:var(--gw-blue);
+    }
+    .gw-body .gw-page {
+        margin:var(--gw-start) auto 56px; color:var(--gw-text);
+        font-size:14px; line-height:1.55; overflow-wrap:anywhere;
+    }
+    .gw-body main:is(.gw-page,.dash,.admin-main,.daily-layout,.approval-inbox,.directory,.schedule,.forms-page,.history,.ex-page,.business-start) {
+        width:min(1260px,calc(100% - 2 * var(--gw-gutter))); margin:var(--gw-start) auto 56px; padding:0;
+    }
+    .gw-body main:is(.directory,.schedule,.approval-inbox,.history,.ex-page) { max-width:1260px }
+    .gw-body :is(.gw-page-head,.dash-heading,.daily-page-heading,.ex-heading,.adm-head),
+    .gw-body :is(.approval-inbox,.forms-page,.history,.business-start,.directory,.schedule)>header {
+        min-height:var(--gw-control); display:flex; flex-wrap:wrap; align-items:center;
+        gap:10px; margin:0 0 var(--gw-gap); justify-content:space-between;
+    }
+    .gw-body .daily-layout>.daily-page-heading { margin:0 }
+    .gw-body main:is(.gw-page,.dash,.admin-main,.daily-layout,.approval-inbox,.directory,.schedule,.forms-page,.history,.ex-page,.business-start,.erp-app,.wp) h1,
+    .gw-body .ew-tools h1 {
+        margin:0 auto 0 0; color:var(--gw-navy); font-size:var(--gw-heading);
+        line-height:1.4; font-weight:750; letter-spacing:-.035em; word-break:keep-all;
+    }
+    .gw-body :is(.gw-page-head,.daily-page-heading,.dash-actions,.adm-head,.ae-actions,.legacy-actions,.form-actions) { gap:8px }
+    .gw-body :is(.gw-btn,.dash-actions a,.adm-actions button,.ew-tools button,.wp-tools button,.ex-heading .ex-button),
+    .gw-body :is(.forms-page,.approval-inbox,.business-start)>header a {
+        display:inline-flex; justify-content:center; align-items:center; gap:7px; min-height:var(--gw-control);
+        border:1px solid var(--gw-outline); border-radius:var(--gw-field); padding:8px 14px;
+        font:650 14px/1.4 Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif;
+        color:#294663; background:white; text-decoration:none; white-space:nowrap; cursor:pointer;
+        box-shadow:none; transition:background-color .14s,border-color .14s;
+    }
+    .gw-body :is(.gw-btn,.dash-actions a,.adm-actions button,.ew-tools button,.wp-tools button,.ex-heading .ex-button):hover,
+    .gw-body :is(.forms-page,.approval-inbox,.business-start)>header a:hover {
+        color:#154e93; background:var(--gw-hover); border-color:#8faac9; text-decoration:none;
+    }
+    .gw-body main :is(.gw-btn.gw-primary,.dash-actions .dash-primary,.adm-actions .primary,.wp-tools .wp-primary,.forms-primary,.form-new,.gw-page-head .gw-primary),
+    .gw-body main.forms-page>header a.form-new {
+        color:white; background:var(--gw-blue); border-color:var(--gw-blue);
+    }
+    .gw-body main :is(.gw-btn.gw-primary,.dash-actions .dash-primary,.adm-actions .primary,.wp-tools .wp-primary,.forms-primary,.form-new):hover {
+        color:white; background:#10468e; border-color:#10468e;
+    }
+    .gw-body :is(.gw-btn.gw-danger,.legacy-actions .gw-danger) { border-color:#e6b9be; color:#ab2231; background:white }
+    .gw-body .gw-btn.gw-danger:hover { border-color:#c2505c; background:#fff1f2; color:#941d29 }
+    .gw-body .gw-btn:disabled { cursor:default; opacity:.55 }
+    .gw-body .gw-btn[hidden],.gw-body .gw-tabs[hidden] { display:none }
+    .gw-body :is(.gw-page,.daily-layout,.forms-page,.directory,.approval-inbox,.admin-main,.history,.ex-page,.schedule,.business-start)
+        :where(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=range]),textarea,select):not([class*="toastui"]) {
+        border-color:var(--gw-outline); border-radius:var(--gw-field); box-shadow:none; font-family:inherit;
+    }
+    .gw-body :is(.gw-page,.forms-page,.directory,.approval-inbox,.history,.ex-page,.schedule,.business-start)
+        :where(input[type=text],input[type=search],input[type=number],input[type=date],select) { min-height:var(--gw-control) }
+    .gw-body main :is(.legacy-panel,.gw-surface,.adm-panel,.dash-panel,.dash-stats,.ex-card,.forms-library,.erp-card) {
+        background:white; border:1px solid var(--gw-line); border-radius:var(--gw-radius); box-shadow:none;
+    }
+    .gw-body main :is(.gw-tabs,.board-categories,.ex-tabs) {
+        display:flex; flex-wrap:wrap; align-items:stretch; padding:0 8px; gap:4px; margin:0 0 var(--gw-gap);
+        border:1px solid var(--gw-line); border-radius:var(--gw-radius); background:white;
+    }
+    .gw-body main .legacy-panel .gw-tabs { border:0; border-bottom:1px solid var(--gw-line); margin:0; border-radius:0 }
+    .gw-body main .gw-tabs a {
+        display:inline-flex; justify-content:center; align-items:center; min-height:48px; padding:8px 14px;
+        text-decoration:none; background:transparent; border:0; border-radius:0; box-shadow:none;
+        color:var(--gw-muted); font-size:14px; font-weight:650;
+    }
+    .gw-body main .gw-tabs a:hover { color:var(--gw-blue); background:#f6f9fd }
+    .gw-body main .gw-tabs a[aria-current] { background:white; color:var(--gw-blue); box-shadow:inset 0 -3px var(--gw-blue) }
+    .gw-body .dash-stats { grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)) }
+    .gw-body .dash-stats:not(:has(>*)),.gw-body .dash-column:not(:has(>*)) { display:none }
+    .gw-body .dash-layout:not(:has(>.dash-column:last-child>*)) { grid-template-columns:minmax(0,1fr) }
+    .gw-body .dash-heading p { margin:0 0 4px }
+    .gw-body .dash .dash-notice { padding:14px 18px; margin:0 0 16px; background:#fffaee; border-color:#efd69d }
+    .gw-body :is(main,dialog) :is(button,a,input,select,textarea,summary):focus-visible {
+        outline:3px solid #2168c1; outline-offset:2px;
+    }
+    .gw-body .gw-topbar :is(a,button,summary):focus-visible { outline:2px solid #74baff; outline-offset:-3px }
+    @media(max-width:1080px) {
+        body.gw-body { --gw-gutter:12px; --gw-start:18px; --gw-gap:14px }
+    }
+    @media(max-width:760px) {
+        body.gw-body { --gw-heading:21px; --gw-start:16px; --gw-gap:12px }
+        .gw-body main .gw-tabs { padding-inline:4px; gap:0; justify-content:space-around }
+        .gw-body main .gw-tabs a { padding:8px 6px; font-size:13px; flex:1 1 auto; min-height:44px }
+        .gw-body main.approval-inbox .gw-tabs { display:grid; grid-template-columns:1fr 1fr }
+        .gw-body main.ex-page .gw-tabs { display:grid; grid-template-columns:repeat(3,1fr) }
+        .gw-body :is(.gw-btn,.dash-actions a,.adm-actions button,.ew-tools button,.wp-tools button,.ex-heading .ex-button),
+        .gw-body :is(.forms-page,.approval-inbox,.business-start)>header a { font-size:13px; padding-inline:10px }
+        .gw-body .dash-stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+        .gw-body .dash-stats>:last-child:nth-child(odd) { grid-column:1/-1 }
+        .gw-body main .daily-page-heading nav { gap:8px }
+    }
+}

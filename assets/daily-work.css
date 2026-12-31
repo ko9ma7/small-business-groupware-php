@@ -220,3 +220,34 @@
 }
 
 .daily-clear-filter { display:inline-flex;align-items:center;min-height:44px;color:var(--daily-blue);font-size:14px;text-decoration:underline;text-underline-offset:3px }
+
+/* Local form layout also works when the external editor is unavailable. */
+.daily-layout,.daily-overlay {font-size:14px;line-height:1.55}
+:where(.daily-layout,.daily-overlay) :where(h1,h2,h3,p,fieldset,legend) {margin:0}
+:where(.daily-layout) :where(fieldset,legend) {border:0;padding:0}
+.daily-layout .hidden,.daily-overlay.hidden,#entryError:empty {display:none!important}
+.daily-layout :where(a) {text-decoration:none}
+:where(.daily-layout,.daily-overlay) :where(button) {font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:where(.daily-layout,.daily-overlay) :where(input,select,textarea) {font:inherit}
+.daily-layout :where(input[type=checkbox],input[type=radio]) {margin:0}
+.daily-layout :where(button:disabled) {cursor:default}
+.daily-layout img {max-width:100%}
+.daily-layout .daily-action-panel button {cursor:pointer}
+.daily-layout label.block,#taskForm legend {font-size:14px;font-weight:650;display:block;margin:0 0 5px}
+#taskForm> :not(.hidden,input[type=hidden],.daily-overlay)+ :not(.hidden,input[type=hidden],.daily-overlay),
+#taskForm>.daily-pair,#standardDetailSection,#weekdayEntrySection {margin-top:16px}
+#taskForm .daily-pair>div {flex:1}
+#taskForm #standardSummaryField {flex:2}
+#taskForm .daily-save button {flex:1;font-weight:650}
+#taskForm .daily-save button[type=submit] {flex:2;background:var(--gw-blue);color:white}
+#taskForm #end_date_wrapper {padding:14px;border:1px solid var(--gw-line)}
+#end_date_wrapper fieldset,#registrationPreview {margin-top:10px}
+#end_date_wrapper .flex,#end_date_wrapper .inline-flex,#standardDetailSection .flex {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#end_date_wrapper .flex {gap:16px}
+#standardDetailSection .justify-between {justify-content:space-between;margin-bottom:8px}
+#standardDetailSection .justify-end {justify-content:flex-end}
+#standardDetailSection>p {font-size:13px;margin-top:8px;color:var(--gw-muted)}
+#excludedDateOptions {max-height:176px;overflow-y:auto}
+#entryError {color:#ac2530;font-weight:650}
+#fieldEditHint {color:#174e95;font-size:14px}
+#toast {position:fixed;top:16px;right:16px;max-width:calc(100% - 32px);padding:12px 18px;z-index:9999;color:white;background:var(--gw-navy);font-size:14px;font-weight:650;line-height:1.5;border-radius:6px;box-shadow:0 12px 30px #10283e26}

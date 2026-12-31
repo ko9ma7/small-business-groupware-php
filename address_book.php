@@ -39,7 +39,7 @@ $users = $conn->query($query)->fetch_all(MYSQLI_ASSOC);
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>임직원 주소록</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
 <link rel="stylesheet" href="assets/directory.css">
 </head>
 <body class="gw-body min-h-screen pb-10">
@@ -68,9 +68,9 @@ $users = $conn->query($query)->fetch_all(MYSQLI_ASSOC);
                         <?php if ($email): ?><a href="mailto:<?= smw_h($email) ?>"><?= smw_h($email) ?></a><?php endif; ?>
                         <?php if (!$dial && !$email): ?>연락처 미등록<?php endif; ?>
                     </div>
-                    <?php if ((int)$u['id'] !== (int)$_SESSION['uid']): ?>
+                    <?php if ((int)$u['id'] !== (int)$_SESSION['uid'] && smw_module_shown('messenger')): ?>
                         <a class="directory-chat" href="messenger.php?peer=<?= (int)$u['id'] ?>" aria-label="<?= smw_h($u['nickname']) ?>님에게 메시지 보내기">메시지 보내기</a>
-                    <?php else: ?>
+                    <?php elseif ((int)$u['id'] === (int)$_SESSION['uid']): ?>
                         <a class="directory-chat" href="profile.php">내 정보 수정</a>
                     <?php endif; ?>
                 </li>

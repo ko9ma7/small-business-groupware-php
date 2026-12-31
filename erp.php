@@ -33,6 +33,7 @@ $user = smw_current_user($conn);
 if (!$user) { http_response_code(403); exit('현재 계정으로 접근할 수 없습니다.'); }
 $uid = (int)$user['id'];
 $admin = (int)$user['is_admin'] === 1;
+$settingsOnly = !smw_module_enabled('erp');
 $notice = $error = $stop = '';
 $cid = 0;
 $tab = 'home';
@@ -103,7 +104,7 @@ try {
     $conn->begin_transaction(MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT);
     $v = erp_load($conn,compact('company','tab','uid','write','manage','admin','today','old'),$_GET);
     if ($admin && $tab==='home' && count($companies)>1) $v['overview']=erp_overview($conn,$uid,$today);
-    if ($post || !isset($_GET['csv'])) $finder = erp_finder($conn,$v,$tabs);
+    if (!$settingsOnly && ($post || !isset($_GET['csv']))) $finder = erp_finder($conn,$v,$tabs);
     $conn->commit();
     if (!$post && isset($_GET['csv'])) erp_csv($v);
 } catch (DomainException $e) {
@@ -130,21 +131,23 @@ $asset = $tab==='docs' ? 'documents' : (in_array($tab,['access','partners','item
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= smw_h($tabs[$tab]??'사업 관리') ?> · ERP</title>
-<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
 <link rel="stylesheet" href="assets/erp.css?v=82">
 <?php if ($asset): ?>
 <link rel="stylesheet" href="assets/erp-<?= $asset ?>.css?v=83">
 <script src="assets/erp-<?= $asset ?>.js?v=83" defer></script>
 <?php endif; ?>
+<?php if (!$settingsOnly): ?>
 <link rel="stylesheet" href="assets/erp-workspace.css?v=82">
 <link rel="stylesheet" href="assets/erp-finder.css?v=82">
+<script defer src="assets/erp-workspace.js?v=82"></script>
+<script defer src="assets/erp-finder.js?v=82"></script>
+<?php endif; ?>
 <?php if ($tab==='review'): ?><link rel="stylesheet" href="assets/erp-review.css?v=82"><?php endif; ?>
 <?php if ($tab==='monitor' && !$stop): ?>
 <link rel="stylesheet" href="assets/erp-monitor.css?v=83">
 <script defer src="assets/erp-monitor.js?v=83"></script>
 <?php endif; ?>
-<script defer src="assets/erp-workspace.js?v=82"></script>
-<script defer src="assets/erp-finder.js?v=82"></script>
 </head>
 <body class="gw-body">
 <a class="gw-skip-link" href="#erp">본문으로 이동</a>
@@ -153,10 +156,27 @@ $asset = $tab==='docs' ? 'documents' : (in_array($tab,['access','partners','item
 <main class="erp-app" id="erp">
 <section class="erp-panel"><h1>사업 관리 ERP</h1><p role="alert"><?= smw_h($stop) ?></p>
 <div class="erp-row"><a class="erp-btn" href="index.php">대시보드</a>
-<?php if ($companies): ?><a class="erp-btn" href="erp.php">ERP 현황</a><?php endif; ?>
+<?php if ($companies && !$settingsOnly): ?><a class="erp-btn" href="erp.php">ERP 현황</a><?php endif; ?>
 <?php if ($admin): ?><a class="erp-btn primary" href="organization_admin.php?tab=companies">사업자 관리</a><?php endif; ?></div></section>
 </main>
-<?php else: erp_workspace($v,$tabs,$companies,$finder); ?>
+<?php else: ?>
+<?php if ($settingsOnly): ?>
+<div><main class="erp-app" id="erp">
+    <header class="erp-top">
+        <h1>ERP 권한과 마감</h1>
+        <form class="erp-row" method="get">
+            <input type="hidden" name="tab" value="access">
+            <label for="erp-company">사업자 선택</label>
+            <select name="company" id="erp-company" autocomplete="off">
+                <?php foreach ($companies as $org): ?>
+                    <option value="<?= (int)$org['id'] ?>" <?= (int)$org['id']===$cid?'selected':'' ?>><?= smw_h($org['name'].' · '.$org['code']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <?php if (count($companies)>1): ?><button class="erp-btn">전환</button><?php endif; ?>
+        </form>
+    </header>
+    <p class="erp-message">ERP 사용이 중지되어 권한과 마감 설정만 열립니다. <a href="admin.php?section=portal#modules">기능별 사용 설정</a></p>
+<?php else: erp_workspace($v,$tabs,$companies,$finder); endif; ?>
 <?php if ($error || $notice): ?><div class="no-print erp-message <?= $error?'bad':'' ?>" role="<?= $error?'alert':'status' ?>"><?= smw_h($error ?: $notice) ?></div><?php endif; ?>
 <?php
 if ($tab==='docs') erp_documents($v);
@@ -167,7 +187,10 @@ elseif ($tab==='balances') erp_balances($v);
 elseif ($tab==='review') erp_review($v);
 elseif ($tab==='history') erp_history($v);
 else {
-    if ($tab==='access') { erp_readiness($v); erp_policy_form($v); }
+    if ($tab==='access') {
+        if (!$settingsOnly) erp_readiness($v);
+        erp_policy_form($v);
+    }
     if ($tab==='stock') erp_replenish($v);
     erp_catalog($v);
 }

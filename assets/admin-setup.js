@@ -83,6 +83,7 @@
         feedback.className = 'adm-feedback';
         form.querySelector('.adm-actions').before(feedback);
         form.addEventListener('input', () => feedback.textContent = '');
+        form.addEventListener('reset', () => feedback.textContent = '');
         form.addEventListener('submit', async event => {
             event.preventDefault();
             const save = form.querySelector('button[type=submit]');
@@ -92,6 +93,12 @@
             if (timeout && timeout.value !== '0' && timeout.value !== timeout.dataset.original &&
                 !confirm('이미 대기 중인 문서도 새 기한을 넘기면 자동으로 반려됩니다. 적용하시겠습니까?')) return;
             if (form.querySelector('input[name^=clear_]:checked') && !confirm('선택한 API 키를 삭제하시겠습니까?')) return;
+            if (form.id === 'modules') {
+                const disabled = Array.from(form.querySelectorAll('select'))
+                    .filter(field => field.value === 'off' && field.dataset.original !== 'off')
+                    .map(field => field.dataset.label);
+                if (disabled.length && !confirm(disabled.join(', ') + '\n모든 사업자에서 사용을 중지할까요? 저장된 자료와 직원 권한은 유지됩니다.')) return;
+            }
             const data = new FormData(form);
             save.disabled = true;
             form.inert = true;
@@ -114,6 +121,13 @@
                     return;
                 }
                 if (timeout) timeout.dataset.original = timeout.value;
+                if (form.id === 'modules') {
+                    form.elements.original_modes.value = JSON.stringify(result.modes);
+                    for (const field of form.querySelectorAll('select')) {
+                        field.dataset.original = field.value;
+                        for (const option of field.options) option.defaultSelected = option.selected;
+                    }
+                }
                 if (form.id === 'api') {
                     form.reset();
                     form.elements.gemini_model.value = form.elements.gemini_model.defaultValue = result.model;

@@ -1,0 +1,97 @@
+/* 게시판, 내 정보, 감사 로그, 데이터 관리 */
+.legacy-page {font-size:14px;line-height:1.55}
+.legacy-panel {min-width:0;background:#fff;border:1px solid var(--gw-line);border-radius:8px}
+.legacy-panel+.legacy-panel {margin-top:18px}
+.legacy-pad {padding:22px}
+.legacy-page h2 {margin:0;font-size:18px;line-height:1.45;letter-spacing:-.025em}
+.legacy-note {margin:6px 0 0;font-size:13px;color:var(--gw-muted);word-break:keep-all;overflow-wrap:anywhere}
+.legacy-count {white-space:nowrap;color:var(--gw-blue)}
+.legacy-status,.legacy-error {margin:0 0 16px;padding:12px 16px;background:#edf5ff;color:var(--gw-blue);border-radius:6px}
+.legacy-error {color:#a22a23;background:#fff0ef}
+.legacy-page :is(a,button,input,select,textarea):focus-visible {outline:2px solid var(--gw-blue);outline-offset:2px}
+.legacy-fields {display:grid;gap:16px;align-items:end}
+.legacy-fields>div {min-width:0}
+.legacy-fields label {display:block;margin-bottom:6px;font-weight:650}
+.legacy-fields :is(select,input:not([type=hidden]),textarea) {
+    display:block;width:100%;min-width:0;min-height:42px;padding:8px 11px;border:1px solid #bfccda;
+    background:#fff;color:var(--gw-text);border-radius:6px;font:inherit;line-height:1.45
+}
+.legacy-fields textarea {resize:vertical}
+.legacy-actions,.legacy-pager {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:20px}
+.legacy-pager {justify-content:center;gap:16px}
+.legacy-table {border-spacing:0;width:100%;table-layout:fixed;text-align:left;overflow-wrap:anywhere}
+.legacy-table :is(th,td) {padding:13px 16px;border-bottom:1px solid var(--gw-line)}
+.legacy-table th {font-weight:650;background:#f5f8fb;font-size:13px;color:var(--gw-muted)}
+.legacy-table tr:last-child td {border-bottom:none}
+.legacy-table tbody tr:hover {background:#f6faff}
+.legacy-table small {color:var(--gw-muted);font-size:12px}
+.legacy-tag {display:inline-block;justify-self:start;font-size:12px;font-weight:650;border-radius:4px;padding:3px 7px;background:#eaf2ff;color:var(--gw-blue)}
+.legacy-page .legacy-empty {text-align:center;padding:52px 16px;color:var(--gw-muted)}
+.audit-table th:first-child {border-radius:8px 0 0;width:165px}
+.audit-table th:last-child {border-radius:0 8px 0 0;width:15%}
+.audit-table th:nth-child(2) {width:18%}
+.audit-table th:nth-child(3) {width:16%}
+.audit-table small {display:block}
+.audit-table td:is(:first-child,:last-child),.board-row td:is(:first-child,:last-child) {color:var(--gw-muted);font-size:13px;font-variant-numeric:tabular-nums}
+
+.board-categories {display:flex;gap:8px;padding:0 14px;border-bottom:1px solid var(--gw-line)}
+.board-categories a {display:flex;align-items:center;min-height:48px;padding:0 12px;font-weight:650;text-decoration:none;color:var(--gw-muted)}
+.board-categories :is(a:hover,[aria-current]) {box-shadow:inset 0 -3px var(--gw-blue);color:var(--gw-blue)}
+.board-table th:first-child {width:80px}
+.board-table th:nth-child(2) {width:108px}
+.board-table th:nth-child(4) {width:18%}
+.board-table th:last-child {width:130px}
+.board-row {cursor:pointer}
+.board-row a {color:var(--gw-text);text-decoration:none;font-weight:650}
+.board-row a:hover {color:var(--gw-blue);text-decoration:underline}
+.board-fields {grid-template-columns:minmax(145px,22%) 1fr}
+.board-editor {margin-top:18px}
+.board-editor [hidden] {display:none}
+.legacy-page .board-title {margin-top:8px;font-size:21px;overflow-wrap:anywhere}
+.legacy-page .board-content {margin-top:20px;padding-top:18px;border-top:1px solid var(--gw-line);min-height:220px;font-size:15px;line-height:1.65;overflow:auto;overflow-wrap:anywhere;color:var(--gw-text)}
+.board-content img {max-width:100%;height:auto}
+
+.profile-layout {display:grid;align-items:start;gap:18px;grid-template-columns:minmax(265px,30%) minmax(0,1fr)}
+.profile-layout>.legacy-panel {margin:0}
+.profile-account {display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;margin:18px 0;padding-bottom:16px;border-bottom:1px solid var(--gw-line)}
+.profile-account dt {color:var(--gw-muted)}
+.profile-account dd {margin:0;font-weight:650;overflow-wrap:anywhere}
+.profile-fields {margin-top:18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.profile-password {border-top:1px solid var(--gw-line);margin-top:22px;padding-top:20px}
+.transfer-fields {margin-top:20px;grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
+.transfer-file {grid-column:span 2}
+.transfer-file input[type=file] {padding:4px 8px;cursor:pointer}
+.transfer-file input::file-selector-button {border:0;border-radius:4px;padding:6px 10px;margin-right:10px;background:#edf3fa;color:var(--gw-blue);font:inherit;font-weight:650;cursor:pointer}
+
+@media(max-width:880px) {
+    .profile-layout {grid-template-columns:minmax(0,1fr)}
+    .transfer-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .transfer-file {grid-column:auto}
+    .audit-table,.audit-table tbody,.audit-table tr {display:block}
+    .audit-table thead {display:none}
+    .audit-table tr {padding:10px 14px}
+    .audit-table tr+tr {border-top:1px solid var(--gw-line)}
+    .audit-table td {display:grid;grid-template-columns:60px minmax(0,1fr);align-items:center;gap:8px;padding:4px 0;border:none}
+    .audit-table td::before {content:attr(data-label);color:var(--gw-muted);font-weight:650;font-size:13px}
+    .audit-table small {display:inline;margin-left:6px}
+}
+@media(max-width:740px) {
+    .legacy-pad {padding:16px}
+    .legacy-fields :is(select,input:not([type=hidden]),textarea) {font-size:16px}
+    .board-categories {justify-content:space-between;padding:0 8px;gap:0}
+    .board-categories a {padding:0 5px;font-size:13px}
+    .board-table,.board-table tbody {display:block}
+    .board-table thead,.board-row td:first-child {display:none}
+    .board-table .legacy-empty {display:block}
+    .board-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;align-items:center;padding:14px}
+    .board-row+.board-row {border-top:1px solid var(--gw-line)}
+    .board-row td {padding:0;border:none}
+    .board-row td:nth-child(3) {grid-column:1/-1;grid-row:2;font-size:16px}
+    .board-row td:nth-child(4) {grid-column:1/-1;grid-row:3;font-size:13px}
+    .board-row td:last-child {grid-column:2;grid-row:1}
+}
+@media(max-width:575px) {
+    .profile-fields,.transfer-fields,.board-fields {grid-template-columns:minmax(0,1fr)}
+    .transfer-fields .gw-btn {width:100%}
+    .legacy-pad {padding:14px}
+}

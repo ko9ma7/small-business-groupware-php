@@ -43,15 +43,17 @@ $events = $conn->query("SELECT schedules.*,u.nickname,scope.company_id,c.name AS
     LEFT JOIN schedule_scopes scope ON scope.schedule_id=schedules.id
     LEFT JOIN companies c ON c.id=scope.company_id
     WHERE start_date<='$end' AND end_date>='$start' AND ($visibility)")->fetch_all(MYSQLI_ASSOC);
-try {
-    $leaveRows = $conn->query("SELECT leave_start AS start_date,COALESCE(leave_end,leave_start) AS end_date
+if (smw_module_enabled('approval')) {
+    try {
+        $leaveRows = $conn->query("SELECT leave_start AS start_date,COALESCE(leave_end,leave_start) AS end_date
         FROM e_documents WHERE author_id=$uid AND doc_type='leave' AND status='approved'
         AND leave_start<='$end' AND COALESCE(leave_end,leave_start)>='$start'");
-    while ($leave = $leaveRows->fetch_assoc()) {
-        $events[] = $leave + ['title' => '내 휴가 · 승인', 'private' => true];
+        while ($leave = $leaveRows->fetch_assoc()) {
+            $events[] = $leave + ['title' => '내 휴가 · 승인', 'private' => true];
+        }
+    } catch (mysqli_sql_exception $e) {
+        if (!in_array($e->getCode(), [1054, 1146], true)) throw $e;
     }
-} catch (mysqli_sql_exception $e) {
-    if (!in_array($e->getCode(), [1054, 1146], true)) throw $e;
 }
 usort($events, static function ($a, $b) {
     return [$a['start_date'], $a['id'] ?? 0] <=> [$b['start_date'], $b['id'] ?? 0];
@@ -65,13 +67,13 @@ $defaultCompany = $companies ? array_key_first($companies) : 0;
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>사내 일정</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
 <link rel="stylesheet" href="assets/schedule.css">
 </head>
 <body class="gw-body">
 <?php smw_render_shell_header('schedule', '사내 일정', $is_admin, $user['nickname'] ?? ''); ?>
 <main class="schedule">
-    <header><h1>사내 일정</h1><button id="new-event" class="primary" type="button">일정 추가</button></header>
+    <header><h1>사내 일정</h1><button id="new-event" class="primary gw-btn gw-primary" type="button">일정 추가</button></header>
     <?php if ($error): ?><p role="alert"><?= smw_h($error) ?></p>
     <?php elseif ($message): ?><p role="status"><?= smw_h($message) ?></p><?php endif; ?>
     <div class="schedule-grid">

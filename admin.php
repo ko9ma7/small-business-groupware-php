@@ -17,6 +17,7 @@ if ($is_admin !== 1) {
 header('Cache-Control: no-store, private');
 require_once 'groupware_shell.php';
 require_once 'smw_extensions.php';
+require_once __DIR__.'/module_options.php';
 
 $conn->query("CREATE TABLE IF NOT EXISTS site_settings (setting_key VARCHAR(50) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL)");
 $conn->query("INSERT IGNORE INTO site_settings (setting_key, setting_value) VALUES
@@ -142,6 +143,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         smw_audit_log($conn, 'settings.update', 'site_settings', null, '관리자가 결재 기한 초과 시 자동 반려 설정을 변경했습니다.');
         echo json_encode(['success'=>true, 'msg'=>'설정이 저장되었습니다.']); exit;
     }
+    if ($action === 'save_modules') {
+        try {
+            $next = smw_module_parse($_POST['modes'] ?? null, true);
+        } catch (InvalidArgumentException $error) {
+            echo json_encode(['success'=>false, 'msg'=>$error->getMessage()]); exit;
+        }
+        $conn->begin_transaction();
+        try {
+            $admin = $conn->query("SELECT is_admin FROM users WHERE id=$uid FOR UPDATE");
+            if (!$admin || (int)($admin->fetch_assoc()['is_admin'] ?? 0) !== 1) {
+                $conn->rollback();
+                http_response_code(403);
+                echo json_encode(['success'=>false, 'msg'=>'포털 관리자 권한을 확인해 주세요.']); exit;
+            }
+            $row = $conn->query("SELECT setting_value FROM site_settings WHERE setting_key='portal_modules' FOR UPDATE");
+            if (!$row) throw new RuntimeException();
+            $before = smw_module_from_storage($row->fetch_assoc());
+            if (isset($_POST['original_modes']) && $_POST['original_modes'] !== json_encode($before)) {
+                $conn->rollback();
+                echo json_encode(['success'=>false, 'msg'=>'다른 관리자가 설정을 바꿨습니다. 새로고침 후 다시 확인해 주세요.']); exit;
+            }
+            $changes = [];
+            foreach (array_diff_assoc($next, $before) as $key=>$mode) {
+                $changes[] = SMW_MODULE_LABELS[$key].' '.SMW_MODULE_CHOICES[$before[$key]].' → '.SMW_MODULE_CHOICES[$mode];
+            }
+            if ($changes) {
+                $value = json_encode($next);
+                $stmt = $conn->prepare("INSERT INTO site_settings (setting_key, setting_value) VALUES ('portal_modules', ?)
+                    ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)");
+                if (!$stmt || !$stmt->bind_param('s', $value) || !$stmt->execute()) throw new RuntimeException();
+                $stmt->close();
+                smw_audit_log($conn, 'settings.modules', 'site_settings', null, implode(' · ', $changes));
+            }
+            if (!$conn->commit()) throw new RuntimeException();
+            echo json_encode(['success'=>true, 'modes'=>$next, 'msg'=>$changes ? '기능 설정을 저장했습니다. 다음 화면부터 메뉴에 반영됩니다.' : '변경한 설정이 없습니다.']);
+        } catch (Throwable $error) {
+            $conn->rollback();
+            echo json_encode(['success'=>false, 'msg'=>'기능 설정을 저장하지 못했습니다. 새로고침 후 다시 시도해 주세요.']);
+        }
+        exit;
+    }
     if ($action === 'save_portal_settings') {
         $portalName = mb_substr(trim((string)($_POST['portal_name'] ?? '')), 0, 80, 'UTF-8');
         $companyLabel = mb_substr(trim((string)($_POST['portal_company_label'] ?? '')), 0, 160, 'UTF-8');
@@ -214,6 +256,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 $sections = ['home'=>'관리 홈','accounts'=>'직원 계정','portal'=>'포털 설정'];
 $section = is_string($_GET['section'] ?? null) && isset($sections[$_GET['section']]) ? $_GET['section'] : 'home';
 $portal_settings = smw_site_settings($conn);
+$moduleModes = smw_module_modes($conn);
 $portal_identity = smw_portal_identity($conn);
 $weekdays = max(1, min(7, (int)$portal_settings['weekly_meeting_weekday']));
 $allow_join = $portal_settings['registration_enabled']==='1';
@@ -268,9 +311,9 @@ if ($section === 'accounts') {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title><?= $sections[$section] ?> · <?= smw_h($portal_identity['name']) ?></title>
-    <link rel="stylesheet" href="assets/groupware-shell.css?v=82">
-    <link rel="stylesheet" href="assets/admin-setup.css?v=82">
-    <script defer src="assets/admin-setup.js?v=82"></script>
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+    <link rel="stylesheet" href="assets/admin-setup.css?v=84">
+    <script defer src="assets/admin-setup.js?v=84"></script>
 </head>
 <body class="gw-body">
 <a class="gw-skip-link" href="#admin-main">본문으로 이동</a>
@@ -283,7 +326,10 @@ if ($section === 'accounts') {
         <?php elseif ($section==='accounts'): ?>
             <a class="adm-button" href="organization_admin.php?tab=people">직원 소속 관리</a>
         <?php else: ?>
-            <a class="adm-button" href="weekly_presentation.php">주간 회의 열기</a>
+            <div class="adm-head-links">
+                <a class="adm-button" href="#modules">기능별 사용 설정</a>
+                <?php if (smw_module_shown('weekly')): ?><a class="adm-button" href="weekly_presentation.php">주간 회의 열기</a><?php endif; ?>
+            </div>
         <?php endif; ?>
     </header>
     <noscript><p>직원 정보와 포털 설정을 저장하려면 브라우저에서 자바스크립트를 켜세요.</p></noscript>
@@ -309,6 +355,7 @@ if ($section === 'accounts') {
                 ['erp.php?tab=access','ERP 권한과 마감','사업자별 사용 권한, 승인 정책과 마감일'],
             ],
             '결재와 포털 운영'=>[
+                ['admin.php?section=portal#modules','기능별 사용 설정','메뉴 표시 '.count(array_keys($moduleModes,'on')).'개 · 숨김 '.count(array_keys($moduleModes,'hidden')).'개 · 사용 중지 '.count(array_keys($moduleModes,'off')).'개'],
                 ['organization_admin.php?tab=approvals','결재선 관리','등록된 결재선 '.$counts['templates'].'개'],
                 ['form_admin.php','결재 양식 편집','사용 중인 양식 '.$counts['forms'].'개'],
                 ['admin.php?section=portal#approval','결재 자동 반려','결재 단계별 대기 기한 설정'],
@@ -328,7 +375,7 @@ if ($section === 'accounts') {
             </section>
         <?php endforeach; ?>
         </div>
-        <div class="adm-foot"><a href="schedule.php">사내 일정 관리</a><a href="audit_log.php">관리 변경 이력 확인</a></div>
+        <div class="adm-foot"><?php if (smw_module_shown('schedule')): ?><a href="schedule.php">사내 일정 관리</a><?php endif; ?><a href="audit_log.php">관리 변경 이력 확인</a></div>
     <?php elseif ($section==='accounts'): ?>
         <section class="adm-panel">
             <div class="adm-toolbar">
@@ -448,6 +495,34 @@ if ($section === 'accounts') {
                     <div class="adm-actions"><button type="submit">API 설정 저장</button></div>
                 </form>
             </div>
+            <form class="adm-panel" method="post" id="modules" aria-labelledby="modules-heading">
+                <input type="hidden" name="action" value="save_modules">
+                <input type="hidden" name="smw_csrf" value="<?= smw_h($admin_csrf) ?>">
+                <input type="hidden" name="original_modes" value="<?= smw_h(json_encode($moduleModes)) ?>">
+                <h2 id="modules-heading">기능별 사용 설정</h2>
+                <small>모든 사업자에 적용됩니다. 직원별 권한과 저장된 자료는 유지됩니다.</small>
+                <div class="adm-mode-guide" id="mode-guide">
+                    <p><strong>표시·사용</strong> 권한이 있는 직원에게 메뉴를 표시합니다.</p>
+                    <p><strong>메뉴 숨김</strong> 메뉴에서만 숨깁니다. 기존 링크는 열립니다.</p>
+                    <p><strong>사용 중지</strong> 관리자도 해당 화면과 API를 사용할 수 없습니다. 관리 설정은 계속 열 수 있습니다.</p>
+                </div>
+                <div class="adm-module-list">
+                    <?php foreach (SMW_MODULE_LABELS as $key=>$label): ?>
+                        <label><?= smw_h($label) ?>
+                            <select name="modes[<?= $key ?>]" data-label="<?= smw_h($label) ?>" data-original="<?= $moduleModes[$key] ?>" aria-describedby="mode-guide">
+                                <?php foreach (SMW_MODULE_CHOICES as $mode=>$name): ?>
+                                    <option value="<?= $mode ?>" <?= $mode===$moduleModes[$key] ? 'selected' : '' ?>><?= smw_h($name) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+                <div class="adm-actions">
+                    <a href="index.php">대시보드 확인</a>
+                    <button type="reset">변경 취소</button>
+                    <button type="submit" class="primary">기능 설정 저장</button>
+                </div>
+            </form>
         </div>
     <?php endif; ?>
 </main>

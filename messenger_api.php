@@ -32,6 +32,8 @@ if (!$download && ($peer === false || $peer === null || $peer < 0 || $peer === $
 
 try {
     require __DIR__ . '/db_conn.php';
+    require_once __DIR__ . '/module_options.php';
+    smw_module_guard($conn);
     mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
     if ($download) {
         $id = filter_input(INPUT_GET, 'file', FILTER_VALIDATE_INT);

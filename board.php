@@ -20,7 +20,9 @@ if ($u_res && $u_res->num_rows > 0) {
 }
 
 $action = isset($_GET['action']) ? $_GET['action'] : 'list';
-$category = isset($_GET['category']) ? $_GET['category'] : 'all';
+$categories = ['all' => '전체', '자료공유' => '자료공유', '양식공유' => '양식공유', '질문답변' => '질문답변'];
+$category = $_GET['category'] ?? 'all';
+if (!is_string($category) || !isset($categories[$category])) $category = 'all';
 
 // 글 작성 및 수정 (HTML 코드로 통째로 저장하여 양식 완벽 보존)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_post'])) {
@@ -58,53 +60,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_post'])) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>사내 게시판 - <?= smw_h($portal_identity['name']) ?></title>
-<script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css" />
-<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
-<style>
-    body { font-family: Pretendard, 'Noto Sans KR', 'Malgun Gothic', sans-serif; }
-    /* 게시글 본문(HTML) 렌더링 스타일 보정 */
-    .toastui-editor-contents { font-size: 15px; line-height: 1.6; color: #1f2937; }
-</style>
+<?php if($action !== 'list'): ?><link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css"><?php endif; ?>
+<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/legacy-pages.css?v=84">
 </head>
-<body class="gw-body min-h-screen pb-10">
+<body class="gw-body">
 
     <?php smw_render_shell_header('board', '사내 통합 게시판', (bool)($u_info['is_admin'] ?? false)); ?>
 
-    <div class="max-w-6xl mx-auto mt-8 px-4">
-        
+    <main class="gw-page legacy-page">
         <?php if($action === 'list'): ?>
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-            <div class="p-4 border-b flex justify-between items-center bg-gray-50">
-                <div class="flex gap-2">
-                    <a href="?category=all" class="px-3 py-1 rounded text-sm font-bold <?= $category==='all' ? 'bg-indigo-600 text-white' : 'bg-gray-200 text-gray-700' ?>">전체</a>
-                    <a href="?category=자료공유" class="px-3 py-1 rounded text-sm font-bold <?= $category==='자료공유' ? 'bg-indigo-600 text-white' : 'bg-gray-200 text-gray-700' ?>">자료공유</a>
-                    <a href="?category=양식공유" class="px-3 py-1 rounded text-sm font-bold <?= $category==='양식공유' ? 'bg-indigo-600 text-white' : 'bg-gray-200 text-gray-700' ?>">양식공유</a>
-                    <a href="?category=질문답변" class="px-3 py-1 rounded text-sm font-bold <?= $category==='질문답변' ? 'bg-indigo-600 text-white' : 'bg-gray-200 text-gray-700' ?>">질문답변</a>
-                </div>
-                <a href="?action=write" class="bg-indigo-600 text-white font-bold px-4 py-2 rounded text-sm"><i class="fa-solid fa-pen mr-1"></i> 글쓰기</a>
-            </div>
-            <table class="w-full text-sm text-center text-gray-600">
-                <thead class="bg-gray-100 text-gray-700"><tr><th class="w-16 py-3">번호</th><th class="w-24">분류</th><th>제목</th><th class="w-32">작성자</th><th class="w-32">작성일</th></tr></thead>
+        <header class="gw-page-head">
+            <h1>사내 게시판</h1>
+            <a href="?action=write" class="gw-btn gw-primary"><i class="fa-solid fa-pen" aria-hidden="true"></i> 글쓰기</a>
+        </header>
+        <section class="legacy-panel" aria-label="게시글 목록">
+            <nav class="board-categories gw-tabs" aria-label="게시글 분류">
+                <?php foreach ($categories as $key => $label): ?>
+                <a href="?category=<?= $key ?>"<?= $category === $key ? ' aria-current="page"' : '' ?>><?= $label ?></a>
+                <?php endforeach; ?>
+            </nav>
+            <table class="legacy-table board-table">
+                <thead><tr><th scope="col">번호</th><th scope="col">분류</th><th scope="col">제목</th><th scope="col">작성자</th><th scope="col">작성일</th></tr></thead>
                 <tbody>
-                    <?php 
+                    <?php
                     $cat_sql = $category === 'all' ? "" : "WHERE b.board_type = '$category'";
                     $list_res = $conn->query("SELECT b.*, u.nickname, u.position FROM boards b JOIN users u ON b.author_id = u.id $cat_sql ORDER BY b.id DESC");
                     if(!$list_res || $list_res->num_rows == 0): ?>
-                        <tr><td colspan="5" class="py-10 text-gray-400">등록된 게시글이 없습니다.</td></tr>
+                        <tr><td colspan="5" class="legacy-empty">등록된 게시글이 없습니다.</td></tr>
                     <?php else: while($row = $list_res->fetch_assoc()): ?>
-                        <tr class="border-b hover:bg-indigo-50 transition cursor-pointer" onclick="location.href='?action=view&id=<?= $row['id'] ?>'">
-                            <td class="py-3"><?= $row['id'] ?></td>
-                            <td class="py-3"><span class="bg-gray-200 text-gray-700 px-2 py-1 rounded text-xs font-bold"><?= htmlspecialchars($row['board_type']) ?></span></td>
-                            <td class="py-3 text-left font-bold text-gray-800 px-2 truncate max-w-[300px]"><?= htmlspecialchars($row['title']) ?></td>
-                            <td class="py-3"><?= htmlspecialchars($row['nickname']) ?> <span class="text-xs text-gray-400"><?= htmlspecialchars($row['position']) ?></span></td>
-                            <td class="py-3 text-xs text-gray-500"><?= substr($row['created_at'], 0, 10) ?></td>
+                        <tr class="board-row" onclick="if (!event.target.closest('a')) location.href='?action=view&id=<?= (int)$row['id'] ?>'">
+                            <td><?= (int)$row['id'] ?></td>
+                            <td><span class="legacy-tag"><?= smw_h($row['board_type']) ?></span></td>
+                            <td><a href="?action=view&id=<?= (int)$row['id'] ?>"><?= smw_h($row['title']) ?></a></td>
+                            <td><?= smw_h($row['nickname']) ?> <small><?= smw_h($row['position']) ?></small></td>
+                            <td><?= substr($row['created_at'], 0, 10) ?></td>
                         </tr>
                     <?php endwhile; endif; ?>
                 </tbody>
             </table>
-        </div>
+        </section>
 
         <?php elseif($action === 'view' && isset($_GET['id'])): 
             $view_id = (int)$_GET['id'];
@@ -113,31 +109,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_post'])) {
             $post = $post_res->fetch_assoc();
             $is_author = ($post['author_id'] == $uid || $is_admin);
         ?>
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
-            <div class="mb-4">
-                <span class="bg-indigo-100 text-indigo-800 px-2 py-1 rounded text-sm font-bold mr-2"><?= htmlspecialchars($post['board_type']) ?></span>
-                <h2 class="text-2xl font-bold text-gray-900 inline align-middle"><?= htmlspecialchars($post['title']) ?></h2>
-            </div>
-            
-            <div class="mt-6 border-t border-b py-6 min-h-[300px] toastui-editor-contents">
+        <header class="gw-page-head">
+            <h1>사내 게시판</h1>
+            <a href="board.php" class="gw-btn">목록으로</a>
+        </header>
+        <article class="legacy-panel legacy-pad">
+            <span class="legacy-tag"><?= smw_h($post['board_type']) ?></span>
+            <h2 class="board-title"><?= smw_h($post['title']) ?></h2>
+            <p class="legacy-note"><?= smw_h($post['nickname']) ?> <?= smw_h($post['position']) ?> · <?= smw_h(substr($post['created_at'], 0, 10)) ?></p>
+            <div class="board-content toastui-editor-contents">
                 <?= $post['content'] ?>
             </div>
-            
-            <div class="mt-6 flex justify-between">
-                <a href="board.php" class="bg-gray-200 text-gray-800 font-bold px-4 py-2 rounded">목록으로</a>
-                <?php if($is_author): ?>
-                <div class="flex gap-2">
-                    <a href="?action=write&id=<?= $post['id'] ?>" class="bg-emerald-600 text-white font-bold px-4 py-2 rounded">수정</a>
-                    <form method="POST" onsubmit="return confirm('정말로 이 글을 삭제하시겠습니까?')">
-                        <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
-                        <input type="hidden" name="delete_post" value="1">
-                        <input type="hidden" name="post_id" value="<?= $post['id'] ?>">
-                        <button type="submit" class="bg-red-600 text-white font-bold px-4 py-2 rounded">삭제</button>
-                    </form>
-                </div>
-                <?php endif; ?>
+            <?php if($is_author): ?>
+            <div class="legacy-actions">
+                <form method="POST" onsubmit="return confirm('정말로 이 글을 삭제하시겠습니까?')">
+                    <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
+                    <input type="hidden" name="delete_post" value="1">
+                    <input type="hidden" name="post_id" value="<?= $post['id'] ?>">
+                    <button type="submit" class="gw-btn gw-danger">삭제</button>
+                </form>
+                <a href="?action=write&id=<?= $post['id'] ?>" class="gw-btn gw-primary">수정</a>
             </div>
-        </div>
+            <?php endif; ?>
+        </article>
 
         <?php elseif($action === 'write'): 
             $edit_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
@@ -149,50 +143,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_post'])) {
                 if($e_res && $e_res->num_rows > 0) $edit_data = $e_res->fetch_assoc();
             }
         ?>
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 class="font-bold text-xl mb-4 border-b pb-2"><?= $edit_id > 0 ? '게시글 수정' : '새 게시글 작성' ?></h2>
-            <form method="POST" id="postForm">
-                <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
-                <input type="hidden" name="submit_post" value="1">
-                <input type="hidden" name="post_id" value="<?= $edit_id ?>">
-                
-                <input type="hidden" name="content" id="real_content">
-                
-                <div class="flex gap-4 mb-4">
-                    <div class="w-1/4">
-                        <label class="block font-bold mb-1 text-gray-700">분류</label>
-                        <select name="board_type" class="w-full p-2 border rounded focus:ring-2 focus:ring-indigo-500">
-                            <option value="자료공유" <?= $edit_data['board_type']=='자료공유'?'selected':'' ?>>자료공유</option>
-                            <option value="양식공유" <?= $edit_data['board_type']=='양식공유'?'selected':'' ?>>양식공유</option>
-                            <option value="질문답변" <?= $edit_data['board_type']=='질문답변'?'selected':'' ?>>질문답변</option>
-                        </select>
-                    </div>
-                    <div class="w-3/4">
-                        <label class="block font-bold mb-1 text-gray-700">제목</label>
-                        <input type="text" name="title" value="<?= htmlspecialchars($edit_data['title']) ?>" class="w-full p-2 border rounded focus:ring-2 focus:ring-indigo-500" required>
-                    </div>
+        <header class="gw-page-head">
+            <h1><?= $edit_id > 0 ? '게시글 수정' : '새 게시글 작성' ?></h1>
+            <a href="board.php" class="gw-btn">목록으로</a>
+        </header>
+        <form method="POST" id="postForm" class="legacy-panel legacy-pad">
+            <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
+            <input type="hidden" name="submit_post" value="1">
+            <input type="hidden" name="post_id" value="<?= $edit_id ?>">
+            <div class="legacy-fields board-fields">
+                <div>
+                    <label for="board_type">분류</label>
+                    <select id="board_type" name="board_type">
+                        <?php foreach (['자료공유', '양식공유', '질문답변'] as $type): ?>
+                        <option value="<?= $type ?>" <?= $edit_data['board_type']===$type?'selected':'' ?>><?= $type ?></option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
-                
-                <div class="mb-4">
-                    <label class="block font-bold mb-1 text-indigo-600">내용 (이미지를 바로 복사+붙여넣기 하세요! 자동 저장됩니다)</label>
-                    <div id="editor"></div>
+                <div>
+                    <label for="post_title">제목</label>
+                    <input id="post_title" type="text" name="title" value="<?= smw_h($edit_data['title']) ?>" required>
                 </div>
-                
-                <textarea id="hidden_content_data" style="display:none;"><?= htmlspecialchars($edit_data['content'] ?? '') ?></textarea>
-                
-                <div class="flex justify-end gap-2">
-                    <button type="button" onclick="history.back()" class="bg-gray-200 text-gray-800 font-bold px-6 py-2 rounded">취소</button>
-                    <button type="submit" class="bg-indigo-600 text-white font-bold px-6 py-2 rounded hover:bg-indigo-700">작성 완료 (저장)</button>
+            </div>
+            <div class="board-editor">
+                <div id="editor" aria-label="게시글 내용"></div>
+                <p id="editor_help" class="legacy-note" hidden>이미지를 붙여넣으면 자동으로 업로드됩니다.</p>
+                <div id="source_editor" class="legacy-fields">
+                    <label for="real_content">내용 (HTML 원문)</label>
+                    <textarea name="content" id="real_content" rows="14"><?= smw_h($edit_data['content'] ?? '') ?></textarea>
                 </div>
-            </form>
-        </div>
-        
+            </div>
+            <div class="legacy-actions">
+                <button type="button" onclick="history.back()" class="gw-btn">취소</button>
+                <button type="submit" class="gw-btn gw-primary">저장</button>
+            </div>
+        </form>
+
         <script src="https://uicdn.toast.com/editor/latest/toastui-editor-all.min.js"></script>
         <script>
-            // 1. 기존 저장된 내용 가져오기 (오류 방지)
-            const initVal = document.getElementById('hidden_content_data').value;
-            
-            // 2. 에디터 렌더링
+        if (window.toastui && window.toastui.Editor) {
+            const source = document.getElementById('real_content');
             const editor = new toastui.Editor({
                 el: document.querySelector('#editor'),
                 height: '500px',
@@ -205,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_post'])) {
                         fd.append('file', blob);
                         fd.append('smw_csrf', <?= json_encode(smw_csrf_token()) ?>);
                         try {
-                            const res = await fetch('upload_image.php', {method:'POST', body:fd}).then(r=>r.json());
+                            const res = await fetch('upload_image.php?source=board', {method:'POST', body:fd}).then(r=>r.json());
                             if(res.success) {
                                 callback(res.url, 'Image'); // 에디터 창에 서버 이미지 주소 반환
                             } else {
@@ -216,16 +206,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_post'])) {
                 }
             });
             
-            // 3. 에디터에 기존 내용 붓기 (HTML 형태 그대로 보존)
-            editor.setHTML(initVal);
-
-            // 4. 작성 완료 버튼을 누를 때, 에디터 내용을 Hidden Input에 담아서 서버로 전송
+            editor.setHTML(source.value);
+            document.getElementById('source_editor').hidden = true;
+            document.getElementById('editor_help').hidden = false;
             document.getElementById('postForm').addEventListener('submit', function() {
-                // 표, 글자색 등 완벽한 양식 보존을 위해 getHTML() 사용
-                document.getElementById('real_content').value = editor.getHTML();
+                source.value = editor.getHTML();
             });
+        }
         </script>
         <?php endif; ?>
-    </div>
+    </main>
 </body>
 </html>

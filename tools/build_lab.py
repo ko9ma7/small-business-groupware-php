@@ -6,13 +6,24 @@ import sys
 root = Path(__file__).resolve().parents[1]
 lab = root / 'tools' / 'lab'
 pages = """
-address_book admin approval_draft approval_list approval_process approval_workflow
+address_book admin approval_draft approval_files module_options approval_list approval_process approval_workflow
 audit_log board business_setup daily erp erp_core erp_schema erp_actions erp_documents erp_catalog erp_reports erp_workspace erp_review erp_monitor export_excel form_admin form_helpers form_catalog groupware_shell index
 login logout messenger messenger_api organization_admin profile quick_report
 report_helpers report_periods report_preset_api report_series schedule schedule_helpers
 security series_actions series_dialog smw_extensions spellcheck_helpers spellcheck_api task_comment_api
 task_history task_json_manager upload_image weekly_presentation weekly_report
 """.split()
+
+
+def portal_asset(asset):
+    if not asset.is_file():
+        return False
+    if asset.suffix in ('.css','.js','.svg'):
+        return True
+    return (root/'assets'/'pdfjs') in asset.parents and (
+        asset.suffix in ('.bcmap','.ttf','.pfb','.icc','.wasm')
+        or asset.name.startswith('LICENSE') or asset.name == 'NOTICE.txt'
+    )
 
 
 def package(target):
@@ -38,7 +49,7 @@ def package(target):
         schema = (root / 'install.sql').read_text(encoding='utf-8').strip()
         add('lab_schema.php', "<?php\nreturn <<<'SMWSQL'\n" + schema + "\nSMWSQL;\n")
         for asset in (root / 'assets').rglob('*'):
-            if asset.is_file() and asset.suffix in ('.css','.js','.svg'):
+            if portal_asset(asset):
                 add(asset.relative_to(root).as_posix(), asset.read_bytes())
         for folder in ('tasks','boards','documents'):
             add('uploads/' + folder + '/', b'')

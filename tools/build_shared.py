@@ -1,5 +1,5 @@
 """FTP build for a sibling folder sharing smw database and attachments."""
-from build_lab import root, pages
+from build_lab import root, pages, portal_asset
 from zipfile import ZipFile, ZIP_DEFLATED
 import sys
 
@@ -28,13 +28,15 @@ def shared(name):
     for old in ["include 'db_conn.php';","require_once 'db_conn.php';","require __DIR__ . '/db_conn.php';"]:
         s = s.replace(old, "require_once dirname(__DIR__) . '/smw/db_conn.php';")
     s = s.replace("__DIR__ . '/spellcheck_config.php'", "dirname(__DIR__) . '/smw/spellcheck_config.php'")
-    if name in ('daily','approval_draft','upload_image'):
+    if name in ('approval_process','approval_files'):
+        s = s.replace("__DIR__ . '/uploads/documents/'", "dirname(__DIR__) . '/smw/uploads/documents/'")
+    if name in ('daily','upload_image'):
         s = s.replace("$upload_dir = 'uploads/", "$upload_dir = dirname(__DIR__) . '/smw/uploads/")
         if name == 'upload_image':
             s = s.replace('"url" => $dest_path','"url" => "../smw/uploads/boards/" . basename($dest_path)')
         else:
             # Store the original relative path in MySQL, keep physical paths for rollback.
-            s = s.replace('$file_stmt->bind_param("issi",', "$relative = 'uploads/" + ('tasks' if name=='daily' else 'documents') + "/' . $new_name;\n                    $file_stmt->bind_param(\"issi\",")
+            s = s.replace('$file_stmt->bind_param("issi",', "$relative = 'uploads/tasks/' . $new_name;\n                    $file_stmt->bind_param(\"issi\",")
             s = s.replace('$org_name, $dest_path, $file_size', '$org_name, $relative, $file_size')
     if name == 'report_series':
         s = s.replace("unlink(__DIR__ . '/' . $path)", "unlink(dirname(__DIR__) . '/smw/' . $path)")
@@ -57,7 +59,7 @@ def build_portal(target):
         for page in pages:
             z.write(root/(page+'.php'),'smw/'+page+'.php')
         for asset in (root/'assets').rglob('*'):
-            if asset.is_file() and asset.suffix in ('.css','.js','.svg'):
+            if portal_asset(asset):
                 z.write(asset,'smw/'+asset.relative_to(root).as_posix())
         z.write(root/'LICENSE','smw/LICENSE')
 
@@ -68,7 +70,7 @@ if __name__ == '__main__':
         for page in pages:
             z.writestr('smwww/'+page+'.php',shared(page))
         for asset in (root/'assets').rglob('*'):
-            if asset.is_file() and asset.suffix in ('.css','.js','.svg'):
+            if portal_asset(asset):
                 z.write(asset,'smwww/'+asset.relative_to(root).as_posix())
         z.write(root/'LICENSE','smwww/LICENSE')
     if len(sys.argv) > 2:

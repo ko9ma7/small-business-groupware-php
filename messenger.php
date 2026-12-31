@@ -48,7 +48,7 @@ if ($person) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>사내 메신저</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
 <link rel="stylesheet" href="assets/messenger.css?v=3">
 </head>
 <body class="gw-body">

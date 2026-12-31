@@ -46,17 +46,16 @@ while($att = $att_res->fetch_assoc()) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>과거 업무 이력 보관함</title>
-<script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
-<link rel="stylesheet" href="assets/history.css">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/history.css?v=84">
 </head>
 <body class="gw-body min-h-screen pb-10">
 
     <?php smw_render_shell_header('daily', '과거 업무 이력'); ?>
 
     <main class="history max-w-6xl mx-auto mt-8 px-4">
-        <header><h1>업무 기록 <span><?= count($history_data) ?>건</span></h1><a href="daily.php">일일 업무로 돌아가기</a></header>
+        <header><h1>업무 기록 <span><?= count($history_data) ?>건</span></h1><a class="gw-btn" href="daily.php">일일 업무로 돌아가기</a></header>
         
         <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 mb-6 flex flex-col sm:flex-row gap-4 items-end">
             <form method="GET" class="w-full flex flex-col sm:flex-row gap-4 items-end">

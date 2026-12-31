@@ -338,10 +338,10 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
 <html lang="ko">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>일일 업무 관리</title>
-<script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css" />
 <link rel="stylesheet" href="assets/daily-work.css?v=<?= substr(md5_file(__DIR__ . '/assets/daily-work.css'), 0, 12) ?>">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
 <style>
     #toast { transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out; }
     .toast-show { opacity: 1; transform: translateY(0); }
@@ -361,7 +361,7 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
             <nav aria-label="일일 업무 바로가기">
                 <a href="#daily-entry">작성</a>
                 <a href="#daily-tasks"><?= $filter_date ? '선택일 업무' : '최근 업무' ?> <?= count($my_tasks) ?>건</a>
-                <a href="task_history.php">전체 기록 <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                <a class="gw-btn" href="task_history.php">전체 기록 <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
             </nav>
         </header>
         <section class="daily-entry-card" id="daily-entry" aria-labelledby="form-title" tabindex="-1">
@@ -607,7 +607,7 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
                 focus:()=>field.focus()
             };
         }
-        const editor = window.toastui?.Editor ? new toastui.Editor({ el: document.querySelector('#editor'), height: '260px', initialEditType: 'wysiwyg', previewStyle: 'vertical', hooks: { addImageBlobHook: async (blob, callback) => { const fd = new FormData(); fd.append('file', blob); fd.append('smw_csrf', <?= json_encode(smw_csrf_token()) ?>); try { const res = await fetch('upload_image.php', {method:'POST', body:fd}).then(r=>r.json()); if(res.success) callback(res.url, 'Image'); } catch(e) {} } } }) : basicEditor();
+        const editor = window.toastui?.Editor ? new toastui.Editor({ el: document.querySelector('#editor'), height: '260px', initialEditType: 'wysiwyg', previewStyle: 'vertical', hooks: { addImageBlobHook: async (blob, callback) => { const fd = new FormData(); fd.append('file', blob); fd.append('smw_csrf', <?= json_encode(smw_csrf_token()) ?>); try { const res = await fetch('upload_image.php?source=daily', {method:'POST', body:fd}).then(r=>r.json()); if(res.success) callback(res.url, 'Image'); } catch(e) {} } } }) : basicEditor();
 
         setTimeout(() => {
             document.querySelectorAll('#editor [contenteditable="true"], #editor textarea').forEach(el => {

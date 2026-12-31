@@ -50,68 +50,64 @@ $u_info = $conn->query("SELECT * FROM users WHERE id = $uid")->fetch_assoc();
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>내 정보 수정</title>
-<script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
-<style>body { font-family: 'Malgun Gothic', sans-serif; }</style>
+<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/legacy-pages.css?v=84">
 </head>
-<body class="gw-body min-h-screen pb-10">
+<body class="gw-body">
 
     <?php smw_render_shell_header('profile', '내 정보 수정', (int)($u_info['is_admin'] ?? 0) === 1, (string)$u_info['nickname']); ?>
 
-    <div class="max-w-2xl mx-auto mt-8 px-4">
-        <div class="bg-white p-8 rounded-xl shadow-lg border-t-4 border-teal-500">
-            
-            <?php if(isset($message)) echo "<div class='bg-red-100 text-red-700 p-3 rounded mb-4 font-bold'>$message</div>"; ?>
-
-            <div class="flex items-center gap-4 mb-8 bg-gray-50 p-4 rounded-lg border border-gray-200">
-                <div class="w-16 h-16 bg-teal-100 text-teal-600 rounded-full flex items-center justify-center text-2xl font-bold border-2 border-white shadow-sm">
-                    <?= mb_substr($u_info['nickname'], 0, 1, 'utf-8') ?>
-                </div>
-                <div>
-                    <h2 class="text-xl font-bold text-gray-800"><?= htmlspecialchars($u_info['nickname']) ?> <span class="text-sm font-normal text-gray-500 ml-1">(<?= htmlspecialchars($u_info['username']) ?>)</span></h2>
-                    <div class="text-teal-700 font-bold text-sm mt-1">사내 직급: [<?= htmlspecialchars($u_info['position']) ?>]</div>
-                    <p class="text-xs text-gray-400 mt-1">* 이름과 직급 변경은 시스템 관리자만 가능합니다.</p>
-                </div>
-            </div>
-
-            <form method="POST" class="space-y-5">
+    <main class="gw-page legacy-page">
+        <header class="gw-page-head">
+            <h1>내 정보</h1>
+            <button type="submit" form="profileForm" class="gw-btn gw-primary">변경 사항 저장</button>
+        </header>
+        <?php if(isset($message)): ?><p class="legacy-error" role="alert"><?= smw_h($message) ?></p><?php endif; ?>
+        <div class="profile-layout">
+            <section class="legacy-panel legacy-pad">
+                <h2>계정 정보</h2>
+                <dl class="profile-account">
+                    <dt>이름</dt><dd><?= smw_h($u_info['nickname']) ?></dd>
+                    <dt>아이디</dt><dd><?= smw_h($u_info['username']) ?></dd>
+                    <dt>직급</dt><dd><?= smw_h($u_info['position']) ?></dd>
+                </dl>
+                <p class="legacy-note">이름과 직급은 관리자만 변경할 수 있습니다.</p>
+            </section>
+            <form id="profileForm" method="POST" class="legacy-panel legacy-pad">
                 <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
-                <div>
-                    <label class="block text-sm font-bold text-gray-700 mb-1">휴대전화 (주소록 연동)</label>
-                    <input type="text" name="phone" value="<?= htmlspecialchars($u_info['phone'] ?? '') ?>" placeholder="010-0000-0000" class="w-full p-3 border border-gray-300 rounded focus:ring-2 focus:ring-teal-500 transition">
-                </div>
-                
-                <div>
-                    <label class="block text-sm font-bold text-gray-700 mb-1">이메일 주소 (주소록 연동)</label>
-                    <input type="email" name="email" value="<?= htmlspecialchars($u_info['email'] ?? '') ?>" placeholder="example@company.com" class="w-full p-3 border border-gray-300 rounded focus:ring-2 focus:ring-teal-500 transition">
-                </div>
-                
-                <div class="flex gap-2">
-                    <div class="w-1/3">
-                        <label class="block text-sm font-bold text-gray-700 mb-1">생일 구분</label>
-                        <select name="birth_type" class="w-full p-3 border border-gray-300 rounded focus:ring-2 focus:ring-teal-500">
+                <h2>연락처와 생일</h2>
+                <p class="legacy-note">휴대전화와 이메일은 사내 주소록에, 생일은 일정에 표시됩니다.</p>
+                <div class="legacy-fields profile-fields">
+                    <div>
+                        <label for="phone">휴대전화</label>
+                        <input type="tel" id="phone" name="phone" autocomplete="tel" value="<?= smw_h($u_info['phone'] ?? '') ?>" placeholder="010-0000-0000">
+                    </div>
+                    <div>
+                        <label for="email">이메일 주소</label>
+                        <input type="email" id="email" name="email" autocomplete="email" value="<?= smw_h($u_info['email'] ?? '') ?>" placeholder="example@company.com">
+                    </div>
+                    <div>
+                        <label for="birth_type">생일 구분</label>
+                        <select id="birth_type" name="birth_type">
                             <option value="solar" <?= ($u_info['birth_type']=='solar')?'selected':'' ?>>양력</option>
                             <option value="lunar" <?= ($u_info['birth_type']=='lunar')?'selected':'' ?>>음력</option>
                         </select>
                     </div>
-                    <div class="w-2/3">
-                        <label class="block text-sm font-bold text-gray-700 mb-1">생년월일 (캘린더 연동)</label>
-                        <input type="date" name="birth_date" value="<?= htmlspecialchars($u_info['birth_date'] ?? '') ?>" class="w-full p-3 border border-gray-300 rounded focus:ring-2 focus:ring-teal-500 transition">
+                    <div>
+                        <label for="birth_date">생년월일</label>
+                        <input type="date" id="birth_date" name="birth_date" value="<?= smw_h($u_info['birth_date'] ?? '') ?>">
                     </div>
                 </div>
-
-                <div class="pt-4 border-t border-gray-200 mt-6">
-                    <label class="block text-sm font-bold text-red-600 mb-1">새 비밀번호 (변경 시에만 입력)</label>
-                    <input type="password" name="new_password" autocomplete="new-password" minlength="8" aria-describedby="profile_password_help" placeholder="비워두시면 기존 비밀번호가 유지됩니다." class="w-full p-3 border border-gray-300 rounded focus:ring-2 focus:ring-red-300 transition bg-red-50">
-                    <p id="profile_password_help" class="mt-1 text-xs text-gray-500">변경할 때는 8자 이상, 영문과 숫자를 각각 하나 이상 포함하세요.</p>
+                <div class="legacy-fields profile-password">
+                    <div>
+                        <label for="new_password">새 비밀번호 (선택)</label>
+                        <input type="password" id="new_password" name="new_password" autocomplete="new-password" minlength="8" aria-describedby="profile_password_help" placeholder="변경할 때만 입력하세요">
+                        <p id="profile_password_help" class="legacy-note">영문과 숫자를 포함해 8자 이상 입력하세요. 비워 두면 기존 비밀번호를 유지합니다.</p>
+                    </div>
                 </div>
-                
-                <button type="submit" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 rounded-lg shadow-md transition text-lg mt-6">
-                    내 정보 저장하기
-                </button>
             </form>
         </div>
-    </div>
+    </main>
 </body>
 </html>

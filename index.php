@@ -43,12 +43,13 @@ $portal_identity = smw_portal_identity($conn);
 $_SESSION['admin'] = $u_info['is_admin'];
 $is_admin = (int)$u_info['is_admin']; 
 $erp_queue = [];
-$erpVisible = $is_admin === 1;
+$showComments = smw_module_shown('daily') || smw_module_shown('weekly');
+$erpVisible = smw_module_shown('erp') && $is_admin === 1;
 $todayKst = (new DateTimeImmutable('now',new DateTimeZone('Asia/Seoul')))->format('Y-m-d');
 $erpDenied = !empty($_SESSION['erp_denied']);
 unset($_SESSION['erp_denied']);
 try {
-    if ($conn->query("SHOW TABLES LIKE 'erp_events'")->num_rows) {
+    if (smw_module_shown('erp') && $conn->query("SHOW TABLES LIKE 'erp_events'")->num_rows) {
         $overview = erp_overview($conn,$uid,$todayKst);
         $erpVisible = $erpVisible || (bool)$overview;
         $erp_queue = array_filter($overview,
@@ -63,10 +64,10 @@ $position = htmlspecialchars($u_info['position'] ?? '사원');
 require_once __DIR__ . '/approval_workflow.php';
 require_once __DIR__ . '/schedule_helpers.php';
 $timeout = $conn->query("SELECT setting_value FROM site_settings WHERE setting_key='approval_timeout'")->fetch_assoc();
-smw_expire_approvals($conn, (int)($timeout['setting_value'] ?? 0));
+if (smw_module_enabled('approval')) smw_expire_approvals($conn, (int)($timeout['setting_value'] ?? 0));
 $pending_approvals = [];
 $pending_query = "SELECT d.id, d.title, u.nickname as author_name, a.step_order, d.created_at FROM e_approvals a JOIN e_documents d ON a.document_id = d.id JOIN users u ON d.author_id = u.id WHERE a.approver_id = $uid AND a.status = 'pending' AND d.status = 'pending' AND " . smw_current_step_sql() . " ORDER BY a.id ASC";
-$p_res = $conn->query($pending_query);
+$p_res = smw_module_shown('approval') ? $conn->query($pending_query) : null;
 if ($p_res) $pending_approvals = $p_res->fetch_all(MYSQLI_ASSOC);
 
 require_once __DIR__.'/weekly_report.php';
@@ -85,7 +86,7 @@ $comment_noti_query = "
     GROUP BY r.id, r.plan_content, r.company_name
     ORDER BY last_comment_time DESC
 ";
-$c_res = $conn->query($comment_noti_query);
+$c_res = $showComments ? $conn->query($comment_noti_query) : null;
 if ($c_res) $recent_comments = $c_res->fetch_all(MYSQLI_ASSOC);
 
 $birthdays = [];
@@ -94,15 +95,15 @@ $current_month = date('m');
 $month_start = date('Y-m-01');
 $month_end = date('Y-m-t');
 
-$b_res = $conn->query("SELECT nickname, position, birth_date, birth_type FROM users WHERE MONTH(birth_date) = '$current_month' ORDER BY DAY(birth_date) ASC");
+$b_res = smw_module_shown('people') ? $conn->query("SELECT nickname, position, birth_date, birth_type FROM users WHERE MONTH(birth_date) = '$current_month' ORDER BY DAY(birth_date) ASC") : null;
 if ($b_res) $birthdays = $b_res->fetch_all(MYSQLI_ASSOC);
 
 $schedule_filter = smw_schedule_visibility($uid, (bool)$is_admin);
-$s_res = $conn->query("SELECT title, start_date, end_date FROM schedules
+$s_res = smw_module_shown('schedule') ? $conn->query("SELECT title, start_date, end_date FROM schedules
     WHERE start_date <= '$month_end' AND end_date >= '$month_start' AND ($schedule_filter)
-    ORDER BY start_date ASC, end_date ASC");
+    ORDER BY start_date ASC, end_date ASC") : null;
 if ($s_res) $schedules = $s_res->fetch_all(MYSQLI_ASSOC);
-if ($conn->query("SHOW COLUMNS FROM e_documents WHERE Field IN ('leave_start','leave_end')")->num_rows === 2) {
+if (smw_module_shown('schedule') && smw_module_enabled('approval') && $conn->query("SHOW COLUMNS FROM e_documents WHERE Field IN ('leave_start','leave_end')")->num_rows === 2) {
     $leaves = $conn->query("SELECT '내 휴가 · 승인' AS title, leave_start AS start_date, COALESCE(leave_end,leave_start) AS end_date
         FROM e_documents WHERE author_id=$uid AND doc_type='leave' AND status='approved'
         AND leave_start <= '$month_end' AND COALESCE(leave_end,leave_start) >= '$month_start'");
@@ -118,7 +119,7 @@ $dashboard_task_query = "SELECT t.id, t.target_date, t.company_name, t.plan_cont
                          LEFT JOIN report_task_meta m ON m.task_id=t.id
                          WHERE t.user_id=$uid
                          ORDER BY t.id DESC LIMIT 6";
-$dashboard_task_res = $conn->query($dashboard_task_query);
+$dashboard_task_res = smw_module_shown('daily') ? $conn->query($dashboard_task_query) : null;
 if ($dashboard_task_res) $dashboard_tasks = $dashboard_task_res->fetch_all(MYSQLI_ASSOC);
 
 $today_tasks = [];
@@ -129,18 +130,18 @@ $today_task_query = "SELECT t.id, t.target_date, t.company_name, t.plan_content,
                      LEFT JOIN report_task_meta m ON m.task_id=t.id
                      WHERE t.user_id=$uid AND t.target_date=CURDATE()
                      ORDER BY t.id";
-$today_task_res = $conn->query($today_task_query);
+$today_task_res = smw_module_shown('daily') ? $conn->query($today_task_query) : null;
 if ($today_task_res) $today_tasks = $today_task_res->fetch_all(MYSQLI_ASSOC);
 
 $week_start = date('Y-m-d', strtotime('monday this week'));
 $week_end = date('Y-m-d', strtotime($week_start . ' +6 days'));
 $week_task_counts = [];
-$week_count_res = $conn->query(
+$week_count_res = smw_module_shown('daily') ? $conn->query(
     "SELECT t.target_date, COUNT(DISTINCT t.id) AS total FROM report_tasks t
      LEFT JOIN report_task_meta m ON m.task_id=t.id
      WHERE t.user_id=$uid AND t.target_date BETWEEN '$week_start' AND '$week_end'
      GROUP BY t.target_date"
-);
+) : null;
 if ($week_count_res) while ($row = $week_count_res->fetch_assoc()) $week_task_counts[$row['target_date']] = (int)$row['total'];
 
 $today_label = date('Y년 n월 j일');
@@ -151,10 +152,9 @@ $today_weekday = $weekday_labels[(int)date('w')];
 <html lang="ko">
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title><?= smw_h($portal_identity['name']) ?> 대시보드</title>
-    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="assets/dashboard.css?v=83">
-    <link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=84">
     <style>
         body { font-family: 'Malgun Gothic', sans-serif; }
         .toast-content p { display: inline; }
@@ -168,6 +168,10 @@ $today_weekday = $weekday_labels[(int)date('w')];
     <?php smw_render_shell_header('dashboard', $portal_identity['companies'], $is_admin === 1, (string)$u_info['nickname']); ?>
 
     <main id="main-content" class="dash" tabindex="-1">
+        <?php if (isset($_SESSION['module_disabled'])): ?>
+            <p class="dash-panel dash-notice" role="status"><?= smw_h($_SESSION['module_disabled']) ?></p>
+            <?php unset($_SESSION['module_disabled']); ?>
+        <?php endif; ?>
         <?php if ($erpDenied && !$erpVisible): ?>
         <section class="dash-panel dash-notice" role="status"><strong>ERP를 사용할 수 있는 사업자가 없습니다.</strong>
         소속 사업자와 ERP 권한을 포털 관리자에게 확인해 주세요.</section>
@@ -178,22 +182,37 @@ $today_weekday = $weekday_labels[(int)date('w')];
                 <h1><?= smw_h($u_info['nickname']) ?>님의 업무 현황</h1>
             </div>
             <div class="dash-actions">
+                <?php if (smw_module_shown('weekly')): ?>
                 <a href="weekly_presentation.php?present=1&amp;basis=current_next&amp;date=<?= $todayKst ?>" title="이번 주 실적과 다음 주 계획">이번 주 회의 발표</a>
+                <?php endif; ?>
+                <?php if (smw_module_shown('messenger')): ?>
                 <a href="messenger.php"><i class="fa-regular fa-comments" aria-hidden="true"></i>메신저</a>
+                <?php endif; ?>
+                <?php if (smw_module_shown('daily')): ?>
                 <a class="dash-primary" href="daily.php"><i class="fa-solid fa-pen" aria-hidden="true"></i>일일 업무 작성</a>
+                <?php endif; ?>
             </div>
         </header>
 
         <section class="dash-stats" aria-label="업무 현황 요약">
+            <?php if (smw_module_shown('daily')): ?>
             <button type="button" id="todayToggle" aria-expanded="false" aria-controls="todayTrackerBody" onclick="toggleTodayTracker()">
                 <span>오늘 업무 <i aria-hidden="true"></i></span>
                 <strong><?= count($today_tasks) ?><small>건</small></strong>
             </button>
+            <?php endif; ?>
+            <?php if (smw_module_shown('approval')): ?>
             <a href="approval_list.php"><span>결재 대기</span><strong><?= count($pending_approvals) ?><small>건</small></strong></a>
+            <?php endif; ?>
+            <?php if ($showComments): ?>
             <a href="#unreadCommentPanel"><span>안 읽은 코멘트</span><strong><?= array_sum(array_column($recent_comments, 'unread_count')) ?><small>건</small></strong></a>
+            <?php endif; ?>
+            <?php if (smw_module_shown('schedule')): ?>
             <a href="schedule.php"><span>이번 달 일정</span><strong><?= count($schedules) ?><small>건</small></strong></a>
+            <?php endif; ?>
         </section>
 
+        <?php if (smw_module_shown('daily')): ?>
         <section class="dash-panel dash-tracker" id="todayTrackerBody" hidden>
             <header><h2>오늘 업무</h2><a href="daily.php">업무 작성</a></header>
             <?php if (!$today_tasks): ?><p>오늘 등록한 업무가 없습니다.</p><?php endif; ?>
@@ -201,6 +220,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
                 <a class="dash-row" href="daily.php?date=<?= smw_h($task['target_date']) ?>#daily-tasks"><span><b><?= smw_h($task['plan_content']) ?></b><small><?= smw_h($task['company_name']) ?> · <?= smw_h($task['task_category']) ?></small></span></a>
             <?php endforeach; ?>
         </section>
+        <?php endif; ?>
 
         <div class="dash-layout">
             <div class="dash-column">
@@ -230,6 +250,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
                 </section>
                 <?php endif; ?>
 
+                <?php if ($showComments): ?>
                 <section class="dash-panel" id="unreadCommentPanel" tabindex="-1">
                     <header><h2>안 읽은 코멘트</h2></header>
                     <?php if (!$recent_comments): ?><p>새 코멘트가 없습니다.</p><?php endif; ?>
@@ -241,7 +262,9 @@ $today_weekday = $weekday_labels[(int)date('w')];
                         </button>
                     <?php endforeach; ?>
                 </section>
+                <?php endif; ?>
 
+                <?php if (smw_module_shown('daily')): ?>
                 <section class="dash-panel">
                     <header><h2>최근 작성 업무</h2><a href="task_history.php">전체 기록</a></header>
                     <?php if (!$dashboard_tasks): ?><p>최근 작성한 업무가 없습니다.</p><?php endif; ?>
@@ -253,6 +276,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
                         </a>
                     <?php endforeach; ?>
                 </section>
+                <?php endif; ?>
                 <nav class="dash-panel" aria-label="업무 바로가기">
                     <header><h2>업무 바로가기</h2></header>
                     <div class="dash-links">
@@ -271,6 +295,11 @@ $today_weekday = $weekday_labels[(int)date('w')];
                             ['schedule.php', 'calendar-days', '사내 일정'],
                         ];
                         if ($is_admin) $links[] = ['organization_admin.php', 'sitemap', '조직 관리'];
+                        $links = array_filter($links, static function ($link) {
+                            $keys = smw_module_routes(explode('?', $link[0])[0]);
+                            return !$keys || smw_module_shown($keys[0]);
+                        });
+                        if (!$links) $links[] = ['profile.php', 'user-gear', '내 정보'];
                         foreach ($links as [$url, $icon, $label]): ?>
                             <a href="<?= $url ?>"><i class="fa-solid fa-<?= $icon ?>" aria-hidden="true"></i><?= $label ?></a>
                         <?php endforeach; ?>
@@ -279,6 +308,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
             </div>
 
             <div class="dash-column">
+                <?php if (smw_module_shown('daily')): ?>
                 <section class="dash-panel">
                     <header><h2>이번 주 업무</h2><span><?= array_sum($week_task_counts) ?>건</span></header>
                     <div class="dash-week">
@@ -297,9 +327,11 @@ $today_weekday = $weekday_labels[(int)date('w')];
                             </a>
                         <?php endforeach; ?>
                     </div>
-                    <footer><a href="daily.php">업무 작성</a><a href="weekly_presentation.php">주간 회의</a></footer>
+                    <footer><a href="daily.php">업무 작성</a><?php if (smw_module_shown('weekly')): ?><a href="weekly_presentation.php">주간 회의</a><?php endif; ?></footer>
                 </section>
+                <?php endif; ?>
 
+                <?php if (smw_module_shown('schedule')): ?>
                 <section class="dash-panel">
                     <header><h2><?= (int)$current_month ?>월 사내 일정</h2><a href="schedule.php">일정 관리</a></header>
                     <?php if (!$schedules): ?><p>이번 달 등록된 일정이 없습니다.</p><?php endif; ?>
@@ -312,7 +344,9 @@ $today_weekday = $weekday_labels[(int)date('w')];
                         </a>
                     <?php endforeach; ?>
                 </section>
+                <?php endif; ?>
 
+                <?php if (smw_module_shown('people')): ?>
                 <section class="dash-panel">
                     <header><h2><?= (int)$current_month ?>월 생일</h2></header>
                     <?php if (!$birthdays): ?><p>이번 달 생일인 직원이 없습니다.</p><?php endif; ?>
@@ -324,6 +358,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
                         </div>
                     <?php endforeach; ?>
                 </section>
+                <?php endif; ?>
             </div>
         </div>
     </main>

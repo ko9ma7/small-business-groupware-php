@@ -21,6 +21,25 @@
             input.name = 'values[' + i + ']';
             input.value = values[i] ?? '';
             label.append(input);
+            if (field.type === 'number' && /금액|단가|예산|비용/.test(field.label) && /원/.test(field.label)) {
+                const hint = document.createElement('small');
+                hint.className = 'won-hint';
+                hint.setAttribute('aria-live','polite');
+                const display = () => {
+                    hint.textContent = input.value ? input.value.replace(/^-?\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g,',')) + '원' : '';
+                };
+                input.addEventListener('input', display);
+                input.addEventListener('paste', event => {
+                    const amount = event.clipboardData.getData('text').trim();
+                    if (/^\d{1,3}(,\d{3})+(\.\d+)?\s*원?$/.test(amount)) {
+                        event.preventDefault();
+                        input.value = amount.replace(/[,\s원]/g,'');
+                        input.dispatchEvent(new Event('input', {bubbles:true}));
+                    }
+                });
+                label.append(hint);
+                display();
+            }
             container.append(label);
         });
     }
@@ -97,6 +116,7 @@
             if (form) controls.doc_type.value = form.doc_type;
             controls.doc_type.disabled = !!form;
             controls.revision.value = form?.revision ?? '';
+            draft.dispatchEvent(new Event('formpolicychange'));
             render(container, form?.fields ?? [], cache.get(key));
             showPeriod();
         }

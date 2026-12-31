@@ -1,3 +1,4 @@
+@import url("portal-ui.css?v=84");
 :root {
     --gw-navy:#15283d; --gw-blue:#1556b3; --gw-bg:#f3f5f8; --gw-line:#dbe2ea;
     --gw-text:#17293c; --gw-muted:#526378; --gw-height:64px;
@@ -112,3 +113,13 @@ html:has(.gw-adminbar) {scroll-padding-top:calc(var(--gw-height) + var(--gw-sett
     .gw-brand {gap:6px;margin-right:6px}
 }
 @media print {.gw-topbar{display:none!important}}
+
+@media(max-width:720px) {
+    html:not(:has(.gw-global-nav :is([data-page=daily],[data-page=weekly],[data-page=approval],[data-page=erp],[data-page=messenger]))) {
+        --gw-height:54px;
+    }
+    .gw-topbar-inner:not(:has(:is([data-page=daily],[data-page=weekly],[data-page=approval],[data-page=erp],[data-page=messenger]))) {
+        grid-template-rows:54px;
+    }
+    .gw-global-nav:not(:has(:is([data-page=daily],[data-page=weekly],[data-page=approval],[data-page=erp],[data-page=messenger]))) {display:none}
+}

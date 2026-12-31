@@ -22,6 +22,20 @@ foreach ([[], [$form['fields'][0],$form['fields'][0]], [['label'=>'비용','type
     catch (DomainException $e) { continue; }
     throw new RuntimeException('잘못된 양식이 허용됨');
 }
+$amount = $valid;
+$amount[1] = '123456789012345678.50';
+if (!str_contains(smw_form_snapshot($form,$amount), '123,456,789,012,345,678.50')) {
+    throw new RuntimeException('금액의 자릿수 또는 소수점이 달라졌습니다.');
+}
+smw_form_check_evidence('optional',0);
+smw_form_check_evidence('required',2);
+smw_form_check_evidence('off',0);
+foreach ([['required',0],['off',1],['unknown',1]] as [$policy,$count]) {
+    try {
+        smw_form_check_evidence($policy,$count);
+        throw new RuntimeException('증빙 첨부 정책 위반을 허용했습니다.');
+    } catch (DomainException $expected) {}
+}
 $leave = smw_form_starters()['leave'];
 $leave['company_name'] = '본사';
 $leave['fields'] = smw_form_fields($leave['fields']);

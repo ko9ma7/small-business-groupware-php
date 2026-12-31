@@ -7,6 +7,8 @@ if (!isset($_SESSION['uid'])) { header("Location: login.php"); exit; }
 require_once 'groupware_shell.php';
 
 require_once __DIR__ . '/form_helpers.php';
+require_once __DIR__ . '/approval_files.php';
+$limits = smw_approval_limits();
 $author_id = (int)$_SESSION['uid'];
 $author = smw_current_user($conn);
 if (!$author) { header('Location: logout.php'); exit; }
@@ -37,7 +39,9 @@ if ($redraft_id > 0) {
     }
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $limits['post']) {
+    $error = '상신 용량을 초과했습니다. 파일 수를 줄여 주세요.';
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     smw_verify_csrf();
     $edit_data = array_merge($edit_data, $_POST);
     $doc_type = (string)($_POST['doc_type'] ?? '');
@@ -68,6 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        $files = smw_approval_uploads($_FILES['attachments'] ?? [], $_POST['expected_files'] ?? 0, $limits);
+        smw_form_check_evidence($form['evidence_policy'] ?? 'optional', count($files));
         $conn->begin_transaction();
         if ($form_id) {
             $current = $conn->query("SELECT revision FROM approval_forms WHERE id=$form_id AND is_active=1 FOR UPDATE")->fetch_assoc();
@@ -90,38 +96,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $conn->query("INSERT INTO e_approvals (document_id,approver_id,step_order,assigned_at) VALUES ($doc_id,$approver,$step,$assigned)");
         }
 
-        if (!empty($_FILES['attachments']['name'][0])) {
-            $upload_dir = 'uploads/documents/';
-            if (!is_dir($upload_dir)) @mkdir($upload_dir, 0777, true);
-            $skipped_files = 0;
-            $file_count = count($_FILES['attachments']['name']);
-            for ($i = 0; $i < $file_count; $i++) {
-                $org_name = $_FILES['attachments']['name'][$i];
-                $file_size = $_FILES['attachments']['size'][$i];
-                $file = [
-                    'name' => $org_name,
-                    'tmp_name' => $_FILES['attachments']['tmp_name'][$i],
-                    'size' => $file_size,
-                    'error' => $_FILES['attachments']['error'][$i],
-                ];
-                [$valid, , $ext] = smw_validate_upload($file);
-                if (!$valid) {
-                    $skipped_files++;
-                    continue;
-                }
-                $new_name = smw_safe_upload_name($ext);
-                $dest_path = $upload_dir . $new_name;
-                if (move_uploaded_file($file['tmp_name'], $dest_path)) {
-                    $moved[] = $dest_path;
-                    $file_stmt = $conn->prepare("INSERT INTO attachments (reference_type, reference_id, original_name, file_path, file_size) VALUES ('document', ?, ?, ?, ?)");
-                    $file_stmt->bind_param("issi", $doc_id, $org_name, $dest_path, $file_size);
-                    $file_stmt->execute();
-                } else { $skipped_files++; }
-            }
-        }
+        smw_store_approval_files($conn, $doc_id, $files, $moved);
         $conn->commit();
-        $upload_notice = !empty($skipped_files) ? " 허용되지 않거나 용량을 초과한 첨부파일 {$skipped_files}개는 제외했습니다." : '';
-        echo "<script>alert(" . json_encode('결재 문서가 상신되었습니다.' . $upload_notice, JSON_UNESCAPED_UNICODE) . "); location.href='approval_list.php';</script>";
+        $_SESSION['approval_notice'] = '결재 문서를 상신했습니다.' . ($files ? ' 첨부 ' . count($files) . '개를 저장했습니다.' : '');
+        header('Location: approval_list.php?tab=my_drafts', true, 303);
         exit;
     } catch (Throwable $e) {
         $conn->rollback();
@@ -134,9 +112,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <html lang="ko">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>전자결재 상신</title>
-<script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="assets/groupware-shell.css?v=83">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="assets/groupware-shell.css?v=84">
 <link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css" />
-<link rel="stylesheet" href="assets/forms.css?v=83">
+<link rel="stylesheet" href="assets/forms.css?v=84">
+<link rel="stylesheet" href="assets/approval-files.css?v=84">
 </head>
 <body class="gw-body min-h-screen pb-10">
     <?php smw_render_shell_header('approval', '결재 기안서 작성'); ?>
@@ -144,16 +123,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <main class="forms-page draft-page">
         <header><h1>결재 작성</h1>
             <?php if ($author['is_admin']): ?><a href="form_admin.php">양식 관리</a><?php endif; ?>
-            <a href="approval_list.php">결재함</a>
+            <a class="gw-btn" href="approval_list.php">결재함</a>
         </header>
         <?php if ($error): ?><p role="alert"><?= smw_h($error) ?> 첨부파일은 다시 선택해 주세요.</p><?php endif; ?>
         <?php if (!$templates): ?><p role="alert">결재선이 없습니다. <?php if ($author['is_admin']): ?><a href="organization_admin.php?tab=approvals">결재선 등록</a><?php else: ?>관리자에게 등록을 요청하세요.<?php endif; ?></p><?php endif; ?>
         <div class="gw-surface gw-accent-border bg-white p-8 rounded-xl border-t-4">
             <?php if($redraft_id > 0): ?>
-                <div class="mb-4 bg-red-50 text-red-700 border border-red-200 p-3 rounded font-bold text-sm"><i class="fa-solid fa-rotate-left mr-1"></i> 기존에 반려된 문서를 복구하여 수정 중입니다. 내용을 수정한 뒤 다시 상신하세요.</div>
+                <div class="mb-4 bg-red-50 text-red-700 border border-red-200 p-3 rounded font-bold text-sm"><i class="fa-solid fa-rotate-left mr-1"></i> 반려된 문서의 본문을 불러왔습니다. 필요한 증빙은 다시 첨부하세요.</div>
             <?php endif; ?>
 
-            <form method="POST" id="draftForm" enctype="multipart/form-data" class="space-y-5">
+            <form method="POST" id="draftForm" data-ready="<?= $templates ? 1 : 0 ?>" enctype="multipart/form-data" class="space-y-5">
                 <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
                 <input type="hidden" name="content" id="real_content">
                 <input type="hidden" name="revision">
@@ -163,7 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <?php foreach ($groups as $category=>$items): ?>
                             <optgroup label="<?= smw_h($category) ?>">
                             <?php foreach ($items as $f): ?>
-                                <option value="<?= (int)$f['id'] ?>" <?= $form_id===(int)$f['id']?'selected':'' ?>><?= smw_h($f['name'].' · '.($f['company_name'] ?? '공통')) ?></option>
+                                <option data-evidence="<?= smw_h($f['evidence_policy']) ?>" value="<?= (int)$f['id'] ?>" <?= $form_id===(int)$f['id']?'selected':'' ?>><?= smw_h($f['name'].' · '.($f['company_name'] ?? '공통')) ?></option>
                             <?php endforeach; ?>
                             </optgroup>
                         <?php endforeach; ?>
@@ -189,6 +168,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <p>최종 승인 시 내 일정에만 표시됩니다.</p>
                 </div>
                 <div class="form-pair" id="draftFields"></div>
+                <section id="evidence" aria-labelledby="evidenceHeading" data-limits="<?= smw_h(json_encode($limits)) ?>">
+                    <div class="evidence-heading">
+                        <h2 id="evidenceHeading">견적서 · 증빙 첨부</h2>
+                        <button type="button" class="gw-btn" id="chooseEvidence" aria-controls="draftFiles">파일 추가</button>
+                    </div>
+                    <input id="draftFiles" type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip" aria-label="증빙 파일 선택">
+                    <input type="hidden" name="expected_files" value="0">
+                    <p>여러 파일을 선택하거나 여기로 끌어 놓으세요. PDF는 각 페이지를, 사진은 한 장씩 WebP로 저장합니다. 원본은 별도로 보관하세요.</p>
+                    <p>Office 문서·CSV·TXT·ZIP은 원본으로 저장합니다.</p>
+                    <ul id="evidenceList"></ul>
+                    <div id="evidenceStatus" role="status" aria-live="polite"></div>
+                </section>
                 <div>
                     <label for="draftTitle" class="block font-bold text-gray-700 mb-1">문서 제목</label>
                     <input id="draftTitle" type="text" maxlength="255" name="title" value="<?= htmlspecialchars($edit_data['title']) ?>" required placeholder="예: [품의] OOO 구매 건" class="w-full p-3 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 text-lg font-bold">
@@ -198,11 +189,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label class="block font-bold text-blue-700 mb-1">상세 내용 및 사유 (표/이미지 삽입 가능)</label>
                     <div id="editor"></div>
                     <textarea id="hidden_init_val" style="display:none;"><?= htmlspecialchars($edit_data['content']) ?></textarea>
-                </div>
-                
-                <div>
-                    <label for="draftFiles" class="block font-bold text-gray-700 mb-1">별도 증빙 파일 첨부</label>
-                    <input id="draftFiles" type="file" name="attachments[]" multiple class="w-full p-2 border border-gray-300 rounded bg-gray-50 text-sm">
                 </div>
                 
                 <button type="submit" disabled class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-md text-lg mt-4">문서 상신하기</button>
@@ -226,7 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
     </main>
     <script id="formsData" type="application/json"><?= smw_form_json(['forms'=>$forms ?? [],'values'=>$values]) ?></script>
-    <script src="assets/forms.js?v=83"></script>
+    <script src="assets/forms.js?v=84"></script>
     <script src="https://uicdn.toast.com/editor/latest/toastui-editor-all.min.js"></script>
     <script>
         const initVal = document.getElementById('hidden_init_val').value;
@@ -256,17 +242,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         const editor = window.toastui?.Editor ? new toastui.Editor({
             el: document.querySelector('#editor'), height: '400px', initialEditType: 'wysiwyg', previewStyle: 'vertical',
-            hooks: { addImageBlobHook: async (blob, callback) => { const fd = new FormData(); fd.append('file', blob); fd.append('smw_csrf', <?= json_encode(smw_csrf_token()) ?>); try { const res = await fetch('upload_image.php', {method:'POST', body:fd}).then(r=>r.json()); if(res.success) callback(res.url, 'Image'); } catch(e) {} } }
+            hooks: { addImageBlobHook: (blob,callback) => window.smwInsertApprovalImage(blob,callback) }
         }) : textOnlyEditor(initVal);
 
         if(initVal && editor.setHTML) editor.setHTML(initVal);
 
-        const submit = document.querySelector('#draftForm button[type=submit]');
-        submit.disabled = <?= $templates?'false':'true' ?>;
-        document.getElementById('draftForm').addEventListener('submit', function() {
-            submit.disabled = true;
-            document.getElementById('real_content').value = editor.getHTML();
-        });
     </script>
+    <script src="assets/approval-files.js?v=84"></script>
 </body>
 </html>

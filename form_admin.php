@@ -42,7 +42,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = trim((string)($_POST['name'] ?? ''));
     $type = (string)($_POST['doc_type'] ?? '');
     $active = (int)isset($_POST['is_active']);
-    $form = ['id'=>$id,'revision'=>$revision,'company_id'=>$company,'template_id'=>$route,'name'=>$name,
+    $policy = (string)($_POST['evidence_policy'] ?? $forms[$id]['evidence_policy'] ?? 'optional');
+    $form = ['evidence_policy'=>$policy,'id'=>$id,'revision'=>$revision,'company_id'=>$company,'template_id'=>$route,'name'=>$name,
         'doc_type'=>$type,'is_active'=>$active,'fields'=>array_values((array)($_POST['fields'] ?? []))];
     mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
     try {
@@ -78,6 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             || ($route && !in_array($route, array_map('intval', array_column($routes, 'id')), true))) {
             throw new DomainException('회사 또는 결재선이 변경되었습니다. 다시 선택해 주세요.');
         }
+        if (!isset(SMW_FORM_EVIDENCE[$policy])) throw new DomainException('증빙 첨부 방식을 선택해 주세요.');
         $json = smw_form_json(smw_form_fields($form['fields']));
         if (strlen($json) > 65535) throw new DomainException('양식 크기를 초과했습니다. 항목 또는 선택지를 줄여 주세요.');
         $conn->begin_transaction();
@@ -92,7 +94,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute();
             $id = $stmt->insert_id;
         }
-        smw_audit_log($conn,'form.save','approval_form',$id,'결재 양식 저장 · '.$name);
+        $stmt = $conn->prepare("INSERT INTO site_settings (setting_key,setting_value) VALUES ('smw_evidence_$id',?)
+                                ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)");
+        $stmt->bind_param('s',$policy);
+        $stmt->execute();
+        smw_audit_log($conn,'form.save','approval_form',$id,'결재 양식 저장 · '.$name.' · '.SMW_FORM_EVIDENCE[$policy]);
         $conn->commit();
         header('Location: form_admin.php?id='.$id.'&saved=1');
         exit;
@@ -108,15 +114,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>결재 양식 관리</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=83">
-<link rel="stylesheet" href="assets/forms.css?v=83">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/forms.css?v=84">
 </head>
 <body class="gw-body">
 <?php smw_render_shell_header('forms','결재 양식 관리',true,$user['nickname']); ?>
 <main class="forms-page">
     <header><h1>결재 양식 관리</h1>
         <?php if ($edit): ?><a href="form_admin.php">양식 목록</a><?php endif; ?>
-        <a href="approval_draft.php">기안서 작성</a>
+        <?php if (smw_module_shown('approval')): ?><a href="approval_draft.php">기안서 작성</a><?php endif; ?>
         <a class="form-new" href="?new=1#builder">+ 새 양식</a>
     </header>
     <?php if ($forms === null): ?>
@@ -147,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ?>
                 <div class="form-entry" data-id="<?= $formId ?>" data-state="<?= $state ?>" data-category="<?= smw_h($saved['category']) ?>" <?= ($status==='current'?$state==='trash':$state!==$status)?'hidden':'' ?>>
                     <div><strong><?= smw_h($saved['name']) ?></strong>
-                        <small><?= smw_h($saved['company_name'] ?? '전체 회사') ?> · 입력 항목 <?= count($saved['fields']) ?>개</small>
+                        <small><?= smw_h($saved['company_name'] ?? '전체 회사') ?> · 입력 항목 <?= count($saved['fields']) ?>개 · <?= SMW_FORM_EVIDENCE[$saved['evidence_policy']] ?? '증빙 설정 확인' ?></small>
                     </div>
                     <span><?= smw_h($saved['category']) ?></span>
                     <span class="form-state"><?= $states[$state] ?></span>
@@ -200,10 +206,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <?php endif; ?>
                     <?php foreach ($routes as $r): ?><option value="<?= (int)$r['id'] ?>" <?= ($form['template_id']??null)==$r['id']?'selected':'' ?>><?= smw_h($r['name']) ?></option><?php endforeach; ?>
                 </select></label>
+                <label>견적서 · 증빙 첨부<select name="evidence_policy">
+                    <?php foreach (SMW_FORM_EVIDENCE as $key=>$label): ?>
+                        <option value="<?= $key ?>" <?= ($form['evidence_policy']??'optional')===$key?'selected':'' ?>><?= $label ?></option>
+                    <?php endforeach; ?>
+                </select></label>
             </div>
             <p>회사를 지정하면 해당 소속 직원만 양식을 선택합니다. 기본 결재선은 작성자가 변경할 수 있습니다. <a href="organization_admin.php?tab=approvals">결재선 관리</a></p>
             <h2>입력 항목</h2>
-            <p>제목과 본문, 첨부는 기본 제공됩니다. 휴가 신청서는 시작일과 종료일도 포함됩니다.</p>
+            <p>제목과 본문은 기본 제공됩니다. 첨부 필수 양식은 증빙이 있어야 상신할 수 있습니다. 휴가 신청서는 시작일과 종료일도 포함됩니다.</p>
             <div id="fieldRows"></div>
             <template id="fieldRow">
                 <div class="form-row">
@@ -225,7 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php if ($forms !== null): ?>
     <dialog id="formsPreview" aria-labelledby="previewTitle"><h2 id="previewTitle">입력 항목 미리보기</h2><div class="form-pair"></div><button type="button" autofocus>닫기</button></dialog>
     <script id="formsData" type="application/json"><?= smw_form_json($edit ? $form['fields'] : $forms) ?></script>
-    <script src="assets/forms.js?v=83"></script>
+    <script src="assets/forms.js?v=84"></script>
     <?php endif; ?>
 </main>
 </body></html>

@@ -5,7 +5,7 @@ import secrets
 import sys
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
-from build_lab import pages, root
+from build_lab import pages, root, portal_asset
 
 prefix = 'smwtest6_'
 template = root / 'tools' / 'snapshot'
@@ -58,7 +58,7 @@ def build(folder):
             definitions.append("    '"+table+"' => <<<'DDL'\n"+ddl+"\nDDL,\n")
         write('preview_schema.php',''.join(definitions)+'];\n')
         for asset in (root/'assets').rglob('*'):
-            if asset.is_file() and asset.suffix in ('.css','.js','.svg'):
+            if portal_asset(asset):
                 write(asset.relative_to(root).as_posix(),asset.read_bytes())
         for sub in ['tasks','documents','boards']:
             write('uploads/'+sub+'/',b'')
@@ -70,7 +70,7 @@ def build(folder):
         for page in pages:
             archive.write(root/(page+'.php'),'site/'+page+'.php')
         for asset in (root/'assets').rglob('*'):
-            if asset.is_file() and asset.suffix in ('.css','.js','.svg'):
+            if portal_asset(asset):
                 archive.write(asset,'site/'+asset.relative_to(root).as_posix())
         archive.write(root/'extension_schema.sql','upgrade/extension_schema.sql')
         archive.write(root/'docs'/'SNAPSHOT.md','README.md')

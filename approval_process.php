@@ -38,9 +38,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-$file_stmt = $conn->prepare("SELECT * FROM attachments WHERE reference_type = 'document' AND reference_id = ?");
+$file_stmt = $conn->prepare("SELECT * FROM attachments WHERE reference_type = 'document' AND reference_id = ? ORDER BY id");
 $file_stmt->bind_param("i", $doc_id); $file_stmt->execute();
 $attachments = $file_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+// Only resolve files belonging to the document authorized above.
+if (isset($_GET['file'])) {
+    $id = filter_input(INPUT_GET, 'file', FILTER_VALIDATE_INT);
+    $file = array_column($attachments, null, 'id')[$id] ?? null;
+    $relative = $file['file_path'] ?? '';
+    $base = __DIR__ . '/uploads/documents/';
+    $leaf = basename($relative);
+    $root = realpath($base);
+    $valid = $file && $relative === 'uploads/documents/' . $leaf
+        && !str_contains($leaf, "\0") && !str_contains($leaf, '\\');
+    $path = $valid ? realpath($base . $leaf) : false;
+    if (!$path || !$root ||
+        dirname($path) !== $root || !is_file($path) || !is_readable($path) || is_link($base . $leaf)) {
+        http_response_code(404);
+        exit('첨부파일을 찾지 못했습니다.');
+    }
+    $preview = !isset($_GET['download']) && preg_match('/\.(webp|png|jpe?g|gif)$/iD', $leaf);
+    $mime = $preview ? (getimagesize($path)['mime'] ?? '') : '';
+    $inline = in_array($mime, ['image/webp', 'image/png', 'image/jpeg', 'image/gif'], true);
+    $name = rawurlencode(basename($file['original_name']));
+    session_write_close();
+    header('Cache-Control: private, no-store');
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Type: ' . ($inline ? $mime : 'application/octet-stream'));
+    header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . "; filename*=UTF-8''" . $name);
+    header('Content-Length: ' . filesize($path));
+    readfile($path);
+    exit;
+}
 
 $line_stmt = $conn->prepare("SELECT a.*, u.nickname as approver_name, u.position FROM e_approvals a JOIN users u ON a.approver_id = u.id WHERE a.document_id = ? ORDER BY a.step_order ASC, a.id ASC");
 $line_stmt->bind_param("i", $doc_id); $line_stmt->execute();
@@ -56,124 +86,132 @@ foreach ($approvals as $app) {
             $my_turn = true; $my_approval_id = $app['id'];
             if ($timeout_days > 0 && !empty($app['assigned_at'])) {
                 $deadline_time = strtotime($app['assigned_at'] . " + $timeout_days days");
-                $deadline_str = "<div class='text-red-600 font-bold mt-2 bg-red-50 p-2 rounded border border-red-200'><i class='fa-solid fa-clock mr-1'></i> 마감 기한: " . date('Y-m-d H:i', $deadline_time) . " 까지</div>";
+                $deadline_str = '결재 기한 ' . date('Y-m-d H:i', $deadline_time);
             }
         }
-        break; 
+        break;
     }
 }
 ?>
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>전자결재 문서</title>
-<script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><link rel="stylesheet" href="assets/groupware-shell.css?v=82">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<style>
-    body { font-family: 'Malgun Gothic', sans-serif; }
-    .toastui-editor-contents table { border-collapse: collapse; width: 100%; margin-top: 10px; margin-bottom: 10px; }
-    .toastui-editor-contents th, .toastui-editor-contents td { border: 1px solid #cbd5e1; padding: 8px; }
-    .toastui-editor-contents img { max-width: 100%; height: auto; }
-    #captureArea {overflow-wrap:anywhere}
-    @media screen and (max-width:640px) {
-        #captureArea {padding:14px}
-        #captureArea>.flex {flex-wrap:wrap;justify-content:flex-start}
-        #captureArea .toastui-editor-contents {overflow:auto;padding:12px}
-        #captureArea>table {font-size:13px}
-    }
-    @media print {
-        @page { size: A4; margin: 15mm; } body { background: white; }
-        .no-print { display: none !important; }
-        .print-box { box-shadow: none !important; border: 1px solid #000 !important; }
-        .print-border { border-color: #000 !important; }
-    }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= smw_h($document['title']) ?> · 전자결재</title>
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+    <link rel="stylesheet" href="assets/approval-evidence.css?v=84">
+    <script defer src="assets/approval-evidence.js?v=84"></script>
 </head>
-<body class="gw-body min-h-screen pb-10">
-    <div class="no-print"><?php smw_render_shell_header('approval', '결재 문서 열람'); ?></div>
-    <div class="no-print max-w-4xl mx-auto mt-5 px-4 flex flex-wrap justify-end gap-2">
-            <?php if($document['status'] === 'rejected' && $document['author_id'] == $current_user_id): ?>
-                <a href="approval_draft.php?redraft_id=<?= $document['id'] ?>" class="bg-red-500 text-white px-3 py-2 rounded text-sm hover:bg-red-600 font-bold"><i class="fa-solid fa-rotate-left mr-1"></i>수정하여 재기안</a>
-            <?php endif; ?>
-            <button onclick="saveAsImage()" id="saveImgBtn" class="bg-indigo-600 text-white px-3 py-2 rounded text-sm hover:bg-indigo-700 font-bold"><i class="fa-solid fa-camera mr-1"></i>이미지 저장</button>
-            <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded text-sm hover:bg-slate-900 font-bold"><i class="fa-solid fa-print mr-1"></i>서류 출력</button>
-            <a href="approval_list.php" class="bg-blue-600 text-white px-3 py-2 rounded text-sm hover:bg-blue-700 font-bold">진행함으로</a>
-    </div>
-
-    <div class="max-w-4xl mx-auto mt-6 px-4">
-        <div class="print-box bg-white p-8 rounded-xl shadow-lg border-t-4 border-amber-500 print-border" id="captureArea">
-            <h2 class="text-2xl font-bold text-gray-800 mb-6 border-b-2 border-amber-100 print-border pb-3 text-center print:text-3xl"><?= htmlspecialchars($document['title']) ?></h2>
-            <div class="flex gap-2 mb-6 justify-end">
-                <div class="w-24 border border-gray-300 print-border rounded p-2 text-center bg-gray-50">
-                    <div class="text-xs text-gray-500 mb-1 border-b print-border pb-1">기안자</div><div class="font-bold text-gray-800 text-sm mt-1"><?= htmlspecialchars($document['author_name']) ?></div><div class="text-[10px] text-gray-400"><?= htmlspecialchars($document['author_pos']) ?></div>
-                </div>
-                <?php foreach($approvals as $app): ?>
-                <div class="w-24 border border-gray-300 print-border rounded p-2 text-center bg-white">
-                    <div class="text-xs text-gray-500 mb-1 border-b print-border pb-1">결재</div><div class="font-bold text-gray-800 text-sm mt-1"><?= htmlspecialchars($app['approver_name']) ?></div>
-                    <div class="text-[10px] font-bold mt-1 <?= $app['status'] === 'approved' ? 'text-emerald-600' : ($app['status'] === 'rejected' ? 'text-red-600' : 'text-amber-500') ?>"><?= $app['status'] === 'approved' ? '(승인)' : ($app['status'] === 'rejected' ? '(반려)' : '대기') ?></div>
-                </div>
-                <?php endforeach; ?>
-            </div>
-
-            <table class="w-full text-sm border-collapse border border-gray-300 print-border mb-6">
-                <tbody><tr><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 w-24 text-center">문서번호</td><td class="border border-gray-300 print-border p-2">DOC-<?= $document['id'] ?></td><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 w-24 text-center">문서종류</td><td class="border border-gray-300 print-border p-2"><?= ['proposal'=>'품의서','draft'=>'기안서','leave'=>'휴가 신청서'][$document['doc_type']] ?? '문서' ?></td></tr><tr><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 text-center">작성일자</td><td class="border border-gray-300 print-border p-2"><?= $document['created_at'] ?></td><td class="border border-gray-300 print-border bg-gray-100 font-bold p-2 text-center">최종상태</td><td class="border border-gray-300 print-border p-2 font-bold <?= $document['status'] === 'approved' ? 'text-emerald-600' : ($document['status'] === 'rejected' ? 'text-red-600' : 'text-blue-600') ?>"><?= ['approved'=>'승인 완료','rejected'=>'반려','pending'=>'진행 중'][$document['status']] ?? '작성 중' ?></td></tr></tbody>
-            </table>
-
-            <?php 
-            $has_comment = false;
-            $comment_html = "<div class='bg-red-50 border border-red-200 p-4 rounded mb-6'><h3 class='font-bold text-red-800 mb-2'><i class='fa-solid fa-triangle-exclamation'></i> 결재 코멘트 / 반려 사유</h3><ul class='space-y-2'>";
-            foreach($approvals as $app) {
-                if(!empty($app['comment'])) {
-                    $has_comment = true;
-                    $status_mark = $app['status'] === 'rejected' ? "<span class='bg-red-500 text-white px-1 rounded text-xs'>반려</span>" : "<span class='bg-emerald-500 text-white px-1 rounded text-xs'>승인</span>";
-                    $name = smw_h($app['approver_name']);
-                    $note = nl2br(smw_h($app['comment']));
-                    $comment_html .= "<li class='text-sm text-gray-800'><strong>[$name]</strong> $status_mark $note</li>";
-                }
-            }
-            $comment_html .= "</ul></div>";
-            if($has_comment) echo $comment_html;
-            ?>
-
-            <?php if ($document['doc_type'] === 'leave' && !empty($document['leave_start'])): ?>
-                <p class="mb-4 font-bold">휴가 기간　<?= smw_h($document['leave_start']) ?> ~ <?= smw_h($document['leave_end']) ?></p>
-            <?php endif; ?>
-            <div class="min-h-[300px] border border-gray-300 print-border p-6 rounded mb-6 toastui-editor-contents text-base leading-relaxed"><?= $document['content'] ?></div>
-
-            <?php if(!empty($attachments)): ?>
-            <div class="mb-6 p-4 bg-blue-50 border border-blue-100 rounded print-border"><strong class="text-blue-800 block mb-2"><i class="fa-solid fa-paperclip mr-1"></i> 첨부파일</strong><ul class="space-y-1">
-                <?php foreach($attachments as $file): ?><li><a href="<?= smw_h($file['file_path']) ?>" download="<?= smw_h($file['original_name']) ?>" class="text-blue-600 hover:underline text-sm font-medium"><?= htmlspecialchars($file['original_name']) ?> <span class="text-gray-400 text-xs ml-1">(<?= round($file['file_size']/1024) ?>KB)</span></a></li><?php endforeach; ?>
-            </ul></div>
-            <?php endif; ?>
-
-            <?php if($my_turn): ?>
-            <div class="no-print bg-amber-50 border-2 border-amber-300 p-5 rounded mt-8">
-                <h3 class="font-bold text-amber-800 mb-3"><i class="fa-solid fa-pen mr-1"></i> 나의 결재 처리</h3>
-                <form method="POST">
-                    <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
-                    <input type="hidden" name="approval_id" value="<?= $my_approval_id ?>">
-                    <textarea name="comment" placeholder="승인 또는 반려 사유를 남겨주세요." required class="w-full p-3 border border-amber-300 rounded focus:ring-2 focus:ring-amber-500 mb-3 text-sm resize-none h-20 bg-white"></textarea>
-                    <div class="flex flex-col sm:flex-row justify-between items-center gap-3">
-                        <div class="w-full sm:w-auto"><?= $deadline_str ?></div>
-                        <div class="w-full sm:w-auto flex gap-2"><button type="submit" name="action" value="reject" class="w-full sm:w-auto bg-red-500 hover:bg-red-600 text-white px-6 py-2.5 rounded font-bold shadow-sm">✖ 반려하기</button><button type="submit" name="action" value="approve" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded font-bold shadow-sm">✔ 승인하기</button></div>
-                    </div>
-                </form>
-            </div>
+<body class="gw-body">
+<div class="no-print"><?php smw_render_shell_header('approval', '결재 문서 열람'); ?></div>
+<main class="gw-page ae-page">
+    <header class="gw-page-head no-print">
+        <h1>결재 문서</h1>
+        <div class="ae-actions">
+            <a class="gw-btn" href="approval_list.php">결재함으로</a>
+            <button type="button" class="gw-btn" id="saveImgBtn">이미지 저장</button>
+            <button type="button" class="gw-btn" id="aePrint">인쇄</button>
+            <?php if ($document['status'] === 'rejected' && $document['author_id'] == $current_user_id): ?>
+            <a class="gw-btn gw-primary" href="approval_draft.php?redraft_id=<?= $doc_id ?>">수정 후 재기안</a>
             <?php endif; ?>
         </div>
-    </div>
+    </header>
+    <article id="captureArea" class="ae-sheet">
+        <h2><?= smw_h($document['title']) ?></h2>
+        <ol class="ae-line" aria-label="결재 순서">
+            <li><span>기안자</span><strong><?= smw_h($document['author_name']) ?></strong><?= smw_h($document['author_pos'] ?? '') ?></li>
+            <?php foreach ($approvals as $app): ?>
+            <li><span><?= (int)$app['step_order'] ?>차 결재</span><strong><?= smw_h($app['approver_name']) ?></strong>
+                <b data-state="<?= smw_h($app['status']) ?>"><?= ['approved'=>'승인','rejected'=>'반려'][$app['status']] ?? '대기' ?></b>
+            </li>
+            <?php endforeach; ?>
+        </ol>
+        <dl class="ae-meta">
+            <dt>문서 번호</dt><dd>DOC-<?= $doc_id ?></dd>
+            <dt>문서 종류</dt><dd><?= ['proposal'=>'품의서','draft'=>'기안서','leave'=>'휴가 신청서'][$document['doc_type']] ?? '문서' ?></dd>
+            <dt>기안 일시</dt><dd><?= smw_h($document['created_at']) ?></dd>
+            <dt>결재 상태</dt><dd><b data-state="<?= smw_h($document['status']) ?>"><?= ['approved'=>'승인 완료','rejected'=>'반려','pending'=>'진행 중'][$document['status']] ?? '작성 중' ?></b></dd>
+        </dl>
+        <?php if ($document['doc_type'] === 'leave' && !empty($document['leave_start'])): ?>
+        <p><strong>휴가 기간</strong>　<?= smw_h($document['leave_start']) ?> ~ <?= smw_h($document['leave_end']) ?></p>
+        <?php endif; ?>
+        <div class="toastui-editor-contents"><?= $document['content'] ?></div>
 
-    <script>
-        async function saveAsImage() {
-            const captureArea = document.getElementById('captureArea');
-            const btn = document.getElementById('saveImgBtn'); 
-            const originText = btn.innerHTML; 
-            btn.innerHTML = "⏳ 캡처 중..."; btn.disabled = true;
-            try {
-                const canvas = await html2canvas(captureArea, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
-                const link = document.createElement('a'); link.download = '결재서류_' + Date.now() + '.png'; link.href = canvas.toDataURL('image/png'); link.click();
-            } catch(e) { alert('이미지 저장에 실패했습니다.'); } finally { btn.innerHTML = originText; btn.disabled = false; }
-        }
-    </script>
+        <?php if ($attachments): ?>
+        <section class="ae-section">
+            <h3>첨부파일 <span><?= count($attachments) ?>개</span></h3>
+            <ul class="ae-files">
+                <?php foreach ($attachments as $file):
+                    $url = 'approval_process.php?id=' . $doc_id . '&file=' . (int)$file['id'];
+                    $name = $file['original_name'];
+                    $ext = strtoupper(pathinfo($file['file_path'], PATHINFO_EXTENSION));
+                    $isImage = in_array($ext, ['WEBP','PNG','JPG','JPEG','GIF'], true);
+                    $bytes = (int)$file['file_size'];
+                ?>
+                <li>
+                    <a class="<?= $isImage ? 'ae-preview' : 'ae-legacy' ?>" href="<?= smw_h($url) ?>" target="_blank" rel="noopener" data-name="<?= smw_h($name) ?>">
+                        <?php if ($isImage): ?>
+                        <img src="<?= smw_h($url) ?>" alt="미리보기" loading="lazy" width="68" height="80">
+                        <?php else: ?>
+                        <span class="ae-ext"><?= smw_h($ext) ?></span>
+                        <?php endif; ?>
+                        <span><?= smw_h($name) ?><small><?= $bytes >= 1048576 ? number_format($bytes / 1048576, 1) . ' MB' : ceil($bytes / 1024) . ' KB' ?><?= $isImage ? ' · 크게 보기' : '' ?></small></span>
+                    </a>
+                    <a class="gw-btn ae-save no-print" href="<?= smw_h($url) ?>&amp;download=1" download="<?= smw_h($name) ?>" aria-label="<?= smw_h($name) ?> 저장">저장</a>
+                </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+        <?php endif; ?>
+
+        <?php $comments = array_filter($approvals, static fn($app) => (string)($app['comment'] ?? '') !== ''); ?>
+        <?php if ($comments): ?>
+        <section class="ae-section">
+            <h3>결재 의견</h3>
+            <?php foreach ($comments as $app): ?>
+            <p><strong><?= smw_h($app['approver_name']) ?></strong>
+                <b data-state="<?= smw_h($app['status']) ?>"><?= $app['status'] === 'rejected' ? '반려' : '승인' ?></b>
+                <br><?= nl2br(smw_h($app['comment'])) ?></p>
+            <?php endforeach; ?>
+        </section>
+        <?php endif; ?>
+    </article>
+
+    <?php if ($my_turn): ?>
+    <form class="ae-decide no-print" method="POST">
+        <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
+        <input type="hidden" name="approval_id" value="<?= (int)$my_approval_id ?>">
+        <label for="aeComment">결재 의견 <small>필수</small></label>
+        <textarea id="aeComment" name="comment" rows="3" placeholder="승인 의견이나 반려 사유를 입력해 주세요." required></textarea>
+        <div class="ae-actions">
+            <strong><?= smw_h($deadline_str) ?></strong>
+            <button class="gw-btn gw-danger" type="submit" name="action" value="reject">반려</button>
+            <button class="gw-btn gw-primary" type="submit" name="action" value="approve">승인</button>
+        </div>
+    </form>
+    <?php endif; ?>
+</main>
+<?php if ($attachments): ?>
+<dialog id="aeViewer" aria-labelledby="aeName" class="no-print">
+    <div class="ae-actions">
+        <strong id="aeName" aria-live="polite"></strong>
+        <a class="gw-btn" id="aeDownload" download>저장</a>
+        <button type="button" class="gw-btn" id="aeClose" autofocus>닫기</button>
+    </div>
+    <div id="aeStage" tabindex="0" role="region" aria-label="첨부 이미지">
+        <img id="aeImage" alt="">
+        <p id="aeError" role="alert" hidden>이미지를 열 수 없습니다. 파일을 저장한 뒤 확인해 주세요.</p>
+    </div>
+    <div class="ae-actions">
+        <button type="button" class="gw-btn" id="aePrev" aria-label="이전 이미지">이전</button>
+        <span id="aePage" aria-live="polite"></span>
+        <button type="button" class="gw-btn" id="aeNext" aria-label="다음 이미지">다음</button>
+        <button type="button" class="gw-btn" id="aeZoomOut" aria-label="축소">−</button>
+        <button type="button" class="gw-btn" id="aeFit" aria-label="화면에 맞추기">맞춤</button>
+        <button type="button" class="gw-btn" id="aeZoomIn" aria-label="확대">＋</button>
+    </div>
+</dialog>
+<?php endif; ?>
 </body>
 </html>
