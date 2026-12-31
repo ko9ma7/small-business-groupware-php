@@ -68,7 +68,7 @@ function getStatusBadge($status) {
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>전자결재 보관함</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
 <link rel="stylesheet" href="assets/approval-inbox.css">
 </head>
 <body class="gw-body min-h-screen pb-10">

@@ -65,7 +65,7 @@ $defaultCompany = $companies ? array_key_first($companies) : 0;
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>사내 일정</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
 <link rel="stylesheet" href="assets/schedule.css">
 </head>
 <body class="gw-body">

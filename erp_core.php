@@ -121,10 +121,11 @@ function erp_load(mysqli $db, array $v, array $get): array
             WHERE d.company_id=? AND ((d.status='approved' AND d.kind IN ('sale','purchase'))
             OR (d.status IN ('draft','pending') AND d.kind='purchase')) ORDER BY d.due_date,d.id",[$c]);
     }
-    if ($tab === 'home') {
+    if ($tab === 'week') $v['week_date']=erp_date($get['date']??$v['today']);
+    if ($tab === 'home' || $tab === 'week') {
         $v['participated'] = array_flip(array_column(erp_rows($db,"SELECT DISTINCT target_id FROM erp_events
             WHERE company_id=? AND actor_id=? AND action IN ('save_doc','submit','convert')",[$c,$v['uid']]),'target_id'));
-        if ($v['admin']) {
+        if ($tab==='home' && $v['admin']) {
             $v['grants'] = erp_one($db,"SELECT COUNT(*) AS members,COUNT(r.user_id) AS granted,
                 SUM(CASE WHEN r.access_level='manage' THEN 1 ELSE 0 END) AS managers
                 FROM user_org_assignments a JOIN users u ON u.id=a.user_id AND u.is_admin=0
@@ -137,7 +138,7 @@ function erp_load(mysqli $db, array $v, array $get): array
         $v['moves'] = erp_rows($db, "SELECT m.*,COALESCE(u.nickname,'탈퇴 계정') AS actor FROM erp_moves m
             LEFT JOIN users u ON u.id=m.actor_id WHERE m.company_id=? AND (?=0 OR m.item_id=?) ORDER BY m.id DESC LIMIT 500",[$c,$item,$item]);
     }
-    if (in_array($tab,['home','balances','docs','review'],true)) {
+    if (in_array($tab,['home','balances','docs','review','week'],true)) {
         $docs = erp_rows($db, "SELECT d.*,COALESCE(u.nickname,'탈퇴 계정') AS creator,a.nickname AS approver
             FROM erp_docs d LEFT JOIN users u ON u.id=d.created_by LEFT JOIN users a ON a.id=d.approved_by
             WHERE d.company_id=? ORDER BY d.id DESC",[$c]);

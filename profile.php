@@ -52,7 +52,7 @@ $u_info = $conn->query("SELECT * FROM users WHERE id = $uid")->fetch_assoc();
 <title>내 정보 수정</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
 <style>body { font-family: 'Malgun Gothic', sans-serif; }</style>
 </head>
 <body class="gw-body min-h-screen pb-10">

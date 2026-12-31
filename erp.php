@@ -36,7 +36,7 @@ $admin = (int)$user['is_admin'] === 1;
 $notice = $error = $stop = '';
 $cid = 0;
 $tab = 'home';
-$tabs = ['home'=>'업무 현황','docs'=>'거래 문서','partners'=>'거래처','items'=>'품목','stock'=>'재고','balances'=>'수금·지급'];
+$tabs = ['home'=>'업무 현황','week'=>'주간 처리 일정','docs'=>'거래 문서','partners'=>'거래처','items'=>'품목','stock'=>'재고','balances'=>'수금·지급'];
 $companies = [];
 $old = [];
 $today = date('Y-m-d');
@@ -54,10 +54,15 @@ try {
     $companies = erp_companies($conn,$user);
     erp_check((bool)$companies,$admin ? '먼저 사업자를 등록하거나 사용 상태로 변경해 주세요.' : 'ERP 권한이 없습니다. 포털 관리자에게 사업자 소속과 ERP 권한을 요청하세요.');
     $last = $_SESSION['erp_company'][$uid] ?? 0;
+    $accessSettings = $admin && ($_GET['tab']??'')==='access';
+    if ($accessSettings) $last = $_SESSION['org_company'][$uid] ?? $last;
     $cid = erp_num($_GET['company'] ?? (isset($companies[$last]) ? $last : array_key_first($companies)));
     erp_check(isset($companies[$cid]),'해당 사업자에 접근할 수 없습니다.');
     $company = $companies[$cid];
-    if (!$post && !isset($_GET['csv'])) $_SESSION['erp_company'][$uid] = $cid;
+    if (!$post && !isset($_GET['csv'])) {
+        $_SESSION['erp_company'][$uid] = $cid;
+        if ($accessSettings) $_SESSION['org_company'][$uid] = $cid;
+    }
     $manage = $admin || $company['access_level']==='manage';
     $write = $manage || $company['access_level']==='write';
     if ($manage) $tabs['review']='월 마감 검토';
@@ -113,17 +118,17 @@ $asset = $tab==='docs' ? 'documents' : (in_array($tab,['access','partners','item
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= smw_h($tabs[$tab]??'사업 관리') ?> · ERP</title>
-<link rel="stylesheet" href="assets/groupware-shell.css?v=81">
-<link rel="stylesheet" href="assets/erp.css?v=81">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+<link rel="stylesheet" href="assets/erp.css?v=82">
 <?php if ($asset): ?>
-<link rel="stylesheet" href="assets/erp-<?= $asset ?>.css?v=81">
-<script src="assets/erp-<?= $asset ?>.js?v=81" defer></script>
+<link rel="stylesheet" href="assets/erp-<?= $asset ?>.css?v=82">
+<script src="assets/erp-<?= $asset ?>.js?v=82" defer></script>
 <?php endif; ?>
-<link rel="stylesheet" href="assets/erp-workspace.css?v=81">
-<link rel="stylesheet" href="assets/erp-finder.css?v=81">
-<?php if ($tab==='review'): ?><link rel="stylesheet" href="assets/erp-review.css?v=81"><?php endif; ?>
-<script defer src="assets/erp-workspace.js?v=81"></script>
-<script defer src="assets/erp-finder.js?v=81"></script>
+<link rel="stylesheet" href="assets/erp-workspace.css?v=82">
+<link rel="stylesheet" href="assets/erp-finder.css?v=82">
+<?php if ($tab==='review'): ?><link rel="stylesheet" href="assets/erp-review.css?v=82"><?php endif; ?>
+<script defer src="assets/erp-workspace.js?v=82"></script>
+<script defer src="assets/erp-finder.js?v=82"></script>
 </head>
 <body class="gw-body">
 <a class="gw-skip-link" href="#erp">본문으로 이동</a>
@@ -140,6 +145,7 @@ $asset = $tab==='docs' ? 'documents' : (in_array($tab,['access','partners','item
 <?php
 if ($tab==='docs') erp_documents($v);
 elseif ($tab==='home') erp_home($v);
+elseif ($tab==='week') erp_week($v);
 elseif ($tab==='balances') erp_balances($v);
 elseif ($tab==='review') erp_review($v);
 elseif ($tab==='history') erp_history($v);
@@ -148,7 +154,7 @@ else {
     if ($tab==='stock') erp_replenish($v);
     erp_catalog($v);
 }
-if (!in_array($tab,['home','access','review'],true) && !isset($_GET['id']) && !isset($_GET['edit']) && !isset($_GET['new'])):
+if (!in_array($tab,['home','week','access','review'],true) && !isset($_GET['id']) && !isset($_GET['edit']) && !isset($_GET['new'])):
     $params = ['csv'=>1];
     if ($tab==='stock' && !empty($_GET['item_id'])) $params['item_id']=(int)$_GET['item_id'];
 ?>

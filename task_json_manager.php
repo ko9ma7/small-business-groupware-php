@@ -7,7 +7,10 @@ require_once 'smw_extensions.php';
 
 if (!isset($_SESSION['uid'])) { header("Location: login.php"); exit; }
 $my_uid = (int)$_SESSION['uid'];
-$is_admin = (int)$_SESSION['admin'];
+require_once 'groupware_shell.php';
+$viewer = smw_current_user($conn);
+if (!$viewer) { http_response_code(403); exit; }
+$is_admin = (int)$viewer['is_admin'];
 
 // --- [ACTION 1] JSON 내보내기 (Export) ---
 if (isset($_GET['action']) && $_GET['action'] === 'export') {
@@ -19,9 +22,12 @@ if (isset($_GET['action']) && $_GET['action'] === 'export') {
 
     $query = "SELECT id, target_date, company_name, task_category, plan_content, result_content, task_type 
               FROM report_tasks 
-              WHERE user_id = $target_user AND target_date BETWEEN '$s_date' AND '$e_date'
+              WHERE user_id=? AND target_date BETWEEN ? AND ?
               ORDER BY target_date ASC";
-    $res = $conn->query($query);
+    $stmt = $conn->prepare($query);
+    $stmt->bind_param('iss',$target_user,$s_date,$e_date);
+    $stmt->execute();
+    $res = $stmt->get_result();
     $data = $res->fetch_all(MYSQLI_ASSOC);
 
     header('Content-Type: application/json; charset=utf-8');
@@ -90,15 +96,11 @@ if($is_admin == 1) {
     <meta charset="UTF-8"><title>업무 데이터 일괄 관리 (JSON)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=82">
 </head>
-<body class="bg-slate-100 min-h-screen">
-    <nav class="bg-slate-900 text-white p-4 shadow-lg">
-        <div class="max-w-4xl mx-auto flex justify-between items-center">
-            <h1 class="font-bold text-lg"><i class="fa-solid fa-robot mr-2"></i>AI 업무 교정 및 데이터 관리</h1>
-            <a href="index.php" class="text-sm bg-slate-700 px-3 py-1 rounded hover:bg-slate-600">대시보드 돌아가기</a>
-        </div>
-    </nav>
-
+<body class="gw-body">
+    <?php smw_render_shell_header('data', '업무 데이터 관리', (bool)$is_admin, $viewer['nickname']); ?>
     <main class="max-w-4xl mx-auto py-10 px-4 space-y-8">
         <?php if($import_msg): ?>
         <div class="bg-emerald-100 border-l-4 border-emerald-500 p-4 text-emerald-800 font-bold shadow-md rounded">

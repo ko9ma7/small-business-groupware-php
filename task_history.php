@@ -48,7 +48,7 @@ while($att = $att_res->fetch_assoc()) {
 <title>과거 업무 이력 보관함</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
 <link rel="stylesheet" href="assets/history.css">
 </head>
 <body class="gw-body min-h-screen pb-10">

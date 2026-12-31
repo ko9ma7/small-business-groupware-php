@@ -39,7 +39,7 @@ $users = $conn->query($query)->fetch_all(MYSQLI_ASSOC);
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>임직원 주소록</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
 <link rel="stylesheet" href="assets/directory.css">
 </head>
 <body class="gw-body min-h-screen pb-10">

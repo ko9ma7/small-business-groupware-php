@@ -4,7 +4,9 @@
     display:grid;grid-template-columns:218px minmax(0,1fr);max-width:1620px;margin:auto;align-items:start;
     color:var(--ink);word-break:keep-all;overflow-wrap:anywhere
 }
-.gw-body:has(.ew-frame) .gw-topbar-inner {width:min(1560px,calc(100% - 48px))}
+@media(min-width:1001px) {
+    .gw-body:has(.gw-adminbar) .ew-rail {top:calc(var(--gw-height) + var(--gw-settings-height));height:calc(100dvh - var(--gw-height) - var(--gw-settings-height))}
+}
 .ew-frame .erp-app {margin:0;padding:24px clamp(20px,2vw,36px) 64px;width:auto;min-width:0;gap:18px}
 .ew-rail {border-right:1px solid var(--line);background:white;position:sticky;top:var(--gw-height);height:calc(100dvh - var(--gw-height));overflow:auto;display:flex;flex-direction:column;padding:24px 15px 16px}
 .ew-identity label,.ew-rail nav span {display:block;color:var(--muted);font-size:12px;letter-spacing:.02em;font-weight:700}
@@ -142,3 +144,24 @@
 .ew-ready a{display:inline-flex;align-items:center;min-height:36px}
 #erp-team,#stock-item,#cash-history{scroll-margin-top:calc(var(--gw-height, 64px) + 14px)}
 @media print{.ew-frame .no-print{display:none!important}}
+.ew-weekdays {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-block:1px solid var(--line)}
+.ew-weekdays a {display:grid;text-decoration:none;color:var(--muted);justify-items:center;padding:13px 2px;gap:6px}
+.ew-weekdays b {font-size:18px;color:var(--ink)}
+.ew-weekdays a[aria-current],.ew-weekdays a:hover,.ew-dates>div:target {background:#edf4ff;color:var(--blue)}
+.ew-weekdays [aria-current] b {color:var(--blue)}
+.ew-cash-summary {display:flex;align-items:center;flex-wrap:wrap;gap:10px 24px;padding-top:15px}
+.ew-cash-summary>a {margin-left:auto}
+.ew-dates>div {display:grid;grid-template-columns:194px minmax(0,1fr);padding:15px 8px;align-items:start}
+.ew-dates>div+div {border-top:1px solid var(--line)}
+.ew-dates>div :is(span.erp-muted,.erp-line) {grid-column:2}
+.ew-dates .erp-line {padding:8px 0}
+.ew-dates .erp-line b {color:var(--blue)}
+.ew-dates .erp-line strong {text-align:right}
+@media(max-width:690px){
+    .ew-weekdays span {font-size:12px;white-space:pre-line;text-align:center}
+    .ew-weekdays span small {display:block;font-size:inherit}
+    .ew-weekdays b {font-size:15px}
+    .ew-dates>div {display:block;padding:12px 2px}
+    .ew-dates h3 {margin-bottom:6px}
+    .ew-cash-summary>a {margin:0}
+}

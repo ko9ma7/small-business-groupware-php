@@ -5,34 +5,22 @@ include 'db_conn.php';
 if (!isset($_SESSION['uid'])) { header("Location: login.php"); exit; }
 require_once 'smw_extensions.php';
 
-$uid = (int)$_SESSION['uid'];
-$u_info = $conn->query("SELECT position FROM users WHERE id = $uid")->fetch_assoc();
-$my_position = $u_info['position'] ?? '사원';
-
-// ★ 프레젠테이션 보드와 100% 동일한 날짜 기준 (GET으로 넘어온 날짜 기준)
-$default_report_date = smw_default_report_date($conn);
-$ref_date_str = isset($_GET['date']) ? $_GET['date'] : $default_report_date;
-if (!preg_match("/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[1-2][0-9]|3[0-1])$/", $ref_date_str)) $ref_date_str = $default_report_date;
+require_once __DIR__.'/weekly_report.php';
+date_default_timezone_set('Asia/Seoul');
+$user=smw_current_user($conn);
+if (!$user) { http_response_code(403); exit; }
+$scope=smw_report_scope($user);
+$ref_date_str=smw_meeting_date($_GET['date']??null,smw_default_report_date($conn));
 $weekly_periods = smw_weekly_periods($conn, $ref_date_str);
 $tw_start = $weekly_periods['actual_start'];
 $tw_end = $weekly_periods['actual_end'];
 $nw_start = $weekly_periods['plan_start'];
 $nw_end = $weekly_periods['plan_end'];
 
-$target_users = [$uid]; 
-if ($my_position === '사장') {
-    $u_res = $conn->query("SELECT id FROM users");
-    if($u_res) { while($row = $u_res->fetch_assoc()) $target_users[] = $row['id']; }
-} else {
-    $rel_res = $conn->query("SELECT target_id FROM user_relations WHERE viewer_id = $uid");
-    if($rel_res) { while($row = $rel_res->fetch_assoc()) $target_users[] = $row['target_id']; }
-}
-$target_users_csv = implode(',', array_unique($target_users));
-
 $query = "SELECT r.*, u.nickname as user_name, u.position 
           FROM report_tasks r 
           JOIN users u ON r.user_id = u.id 
-          WHERE r.user_id IN ($target_users_csv) 
+          WHERE $scope
           AND r.target_date BETWEEN '$tw_start' AND '$nw_end'
           ORDER BY r.user_id ASC, r.target_date ASC";
 $result = $conn->query($query);
@@ -47,10 +35,12 @@ if($result) {
         $plan_text = trim($row['plan_content']);
         $result_text = strip_tags(str_replace(['<br>', '<p>'], ["\n", "\n"], trim($row['result_content']))); // 에디터 태그 엑셀 맞춤 치환
         
-        if(empty($plan_text)) continue;
+        $day=smw_weekday_task_info($row);
+        $company=$day['group_label'] ?? $company;
+        $plan_text=$day['summary'] ?? $plan_text;
 
-        if(!isset($report_data[$u_name])) { $report_data[$u_name] = []; }
-        $report_data[$u_name][] = [
+        $report_data[$row['user_id']]['name']=$u_name;
+        $report_data[$row['user_id']]['tasks'][] = [
             'period' => $period,
             'date' => $row['target_date'],
             'company' => $company,
@@ -94,11 +84,11 @@ echo "\xEF\xBB\xBF"; // UTF-8 BOM
             <th>상세 결과</th>
         </tr>
         
-        <?php foreach($report_data as $user => $tasks): ?>
+        <?php foreach($report_data as $entry): ?>
             <tr>
-                <td colspan="5" class="user-header">🧑‍💻 <?= $user ?></td>
+                <td colspan="5" class="user-header"><?= smw_h($entry['name']) ?></td>
             </tr>
-            <?php foreach($tasks as $t): ?>
+            <?php foreach($entry['tasks'] as $t): ?>
             <tr>
                 <td style="text-align:center;"><?= $t['period'] ?></td>
                 <td style="text-align:center;"><?= $t['date'] ?></td>

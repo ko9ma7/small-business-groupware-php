@@ -85,7 +85,7 @@ if ($post) {
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>사업자 빠른 등록</title>
-<link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
 <link rel="stylesheet" href="assets/admin-setup.css">
 </head><body class="gw-body">
 <?php smw_render_shell_header('organization', '사업자 빠른 등록', true, $user['nickname']); ?>

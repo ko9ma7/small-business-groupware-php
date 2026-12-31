@@ -1,0 +1,56 @@
+#weekComments {
+    width:min(660px,calc(100% - 24px)); height:min(710px,92vh); height:min(710px,92dvh);
+    max-width:none; max-height:none; padding:0; margin:auto; border:0; border-radius:12px;
+    color:var(--gw-text); background:white; box-shadow:0 18px 60px #091f3a35;
+    overflow-wrap:anywhere; overscroll-behavior:contain;
+}
+#weekComments[open] { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(130px,1fr) auto; font-family:inherit; font-size:15px; line-height:1.6 }
+#weekComments::backdrop { background:rgba(9,26,47,.57) }
+body:has(#weekComments[open]) { overflow:hidden }
+#weekComments [hidden] { display:none!important }
+#weekComments .wc-head,#weekComments .wc-actions,#weekComments .wc-byline,#weekComments .wc-notice {
+    display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px;
+}
+#weekComments .wc-head { justify-content:space-between; flex-wrap:nowrap; padding:18px 22px; border-bottom:1px solid var(--gw-line) }
+#weekComments .wc-head h2 { margin:0; font-weight:700; font-size:19px; line-height:1.4 }
+#weekComments .wc-head h2 span { font-size:15px; color:var(--gw-blue) }
+#weekComments .wc-head p { margin:3px 0 0; color:var(--gw-muted); font-size:14px; max-height:16vh; overflow:auto }
+#weekComments :is(.wc-head,.wc-actions,.wc-byline,.wc-notice)>button {
+    flex:none; min-height:42px; padding:6px 13px; border:1px solid #bdccdd; background:white;
+    font:inherit; font-weight:600; color:var(--gw-blue); border-radius:6px; cursor:pointer;
+}
+#weekComments :is(.wc-head,.wc-actions,.wc-byline,.wc-notice)>button:not(:disabled):hover { background:#edf4ff }
+#weekComments .wc-actions button[type=submit] { background:var(--gw-blue); color:white; border-color:transparent; margin-left:auto }
+#weekComments .wc-actions button[type=submit]:not(:disabled):hover { background:#10448f }
+#weekComments .wc-actions button:disabled,#weekComments .wc-head button:disabled { cursor:wait; opacity:.65 }
+#weekComments :focus-visible { outline:3px solid #327ad4; outline-offset:2px }
+#weekComments .wc-list { overflow:auto; padding:14px 22px; color:var(--gw-muted); background:#f5f8fb; outline-offset:-3px }
+#weekComments .wc-list article { padding:6px 0 14px }
+#weekComments .wc-list article+article { border-top:1px solid var(--gw-line); padding-top:12px }
+#weekComments .wc-byline { font-size:13px; min-height:36px }
+#weekComments .wc-byline strong { font-size:14px; color:var(--gw-text) }
+#weekComments .wc-byline button { margin-left:auto; min-height:38px; padding:4px 8px; color:#b12932; border-color:transparent; background:transparent }
+#weekComments .wc-content { color:var(--gw-text) }
+#weekComments .wc-content p { margin:2px 0 }
+#weekComments .wc-content :is(code,pre) { white-space:pre-wrap }
+#weekComments .wc-content img { max-width:100%; height:auto }
+#weekComments .wc-content a[href] { text-decoration:underline; color:var(--gw-blue) }
+#weekComments form { display:block; margin:0; padding:16px 22px; min-width:0; border-top:1px solid var(--gw-line) }
+#weekComments textarea { display:block; width:100%; min-height:78px; max-height:26vh; resize:vertical; padding:10px 12px; border:1px solid #adbdce; border-radius:6px; font:inherit; font-size:16px; color:var(--gw-text) }
+#weekComments .wc-actions { margin-top:10px }
+#weekComments .wc-notice { font-size:14px; color:var(--gw-muted) }
+#weekComments .wc-notice span:not(:empty) { padding-top:8px }
+#weekComments .wc-editor .toastui-editor-popup { max-width:100%; left:0!important; max-height:75dvh; overflow:auto }
+@media (max-width:540px) {
+    #weekComments { width:100%; height:100dvh; border-radius:0 }
+    #weekComments .wc-head,#weekComments .wc-list,#weekComments form { padding:12px 14px }
+    #weekComments form { padding-bottom:max(12px,env(safe-area-inset-bottom)) }
+    #weekComments .wc-actions { gap:6px }
+    #weekComments .wc-byline { gap:4px 8px }
+    #weekComments .wc-actions button { min-height:44px; padding:6px 10px }
+}
+@media (max-height:470px) {
+    #weekComments { height:100dvh; overflow:auto }
+    #weekComments .wc-head,#weekComments .wc-list,#weekComments form { padding:8px 14px }
+    #weekComments textarea { height:64px; min-height:64px }
+}

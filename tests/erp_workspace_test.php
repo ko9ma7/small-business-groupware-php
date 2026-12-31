@@ -47,4 +47,8 @@ $review=erp_review_data($v);
 check_result($review['lastDay']==='2026-02-28' && $review['totals']===['sale'=>500,'purchase'=>500], 'Month of posting');
 check_result($review['payments']===['sale'=>100,'purchase'=>0], 'Ignore cancelled and out-of-month payments');
 check_result($review['age'][1]['sale']===400 && $review['age'][2]['purchase']===500, 'Current outstanding balances at 7 and 8 days');
+$week=erp_week_plan(['week_date'=>'2026-03-08']+$v);
+check_result(array_key_first($week)==='2026-03-02' && array_key_last($week)==='2026-03-08', 'Monday to Sunday, even on Sunday');
+check_result(array_column($week['2026-03-02']['docs'],'id')===[2,3,4], 'Only open documents due in selected week');
+check_result(array_sum(array_column($week,'sale'))===400 && array_sum(array_column($week,'purchase'))===0, 'Weekly cash is unpaid posted balance only');
 echo "ERP workspace passed\n";

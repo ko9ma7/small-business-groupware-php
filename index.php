@@ -64,18 +64,20 @@ $pending_query = "SELECT d.id, d.title, u.nickname as author_name, a.step_order,
 $p_res = $conn->query($pending_query);
 if ($p_res) $pending_approvals = $p_res->fetch_all(MYSQLI_ASSOC);
 
+require_once __DIR__.'/weekly_report.php';
+$commentScope=smw_report_scope($u_info);
 $recent_comments = [];
 $comment_noti_query = "
-    SELECT t.id as task_id, t.plan_content, t.company_name, MAX(c.created_at) as last_comment_time, COUNT(c.id) as unread_count
+    SELECT r.id as task_id, r.plan_content, r.company_name, MAX(c.created_at) as last_comment_time, COUNT(c.id) as unread_count
     FROM task_comments c
-    JOIN report_tasks t ON c.task_id = t.id
-    WHERE c.user_id != $uid 
+    JOIN report_tasks r ON c.task_id = r.id
+    WHERE $commentScope AND c.user_id != $uid
       AND IFNULL(c.read_by,'') NOT LIKE '%,$uid,%'
       AND (
-          t.user_id = $uid 
-          OR t.id IN (SELECT DISTINCT task_id FROM task_comments WHERE user_id = $uid)
+          r.user_id = $uid
+          OR r.id IN (SELECT DISTINCT task_id FROM task_comments WHERE user_id = $uid)
       )
-    GROUP BY t.id, t.plan_content, t.company_name
+    GROUP BY r.id, r.plan_content, r.company_name
     ORDER BY last_comment_time DESC
 ";
 $c_res = $conn->query($comment_noti_query);
@@ -146,14 +148,15 @@ $today_weekday = $weekday_labels[(int)date('w')];
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title><?= smw_h($portal_identity['name']) ?> 대시보드</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css" />
-    <link rel="stylesheet" href="assets/dashboard.css?v=5">
-    <link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+    <link rel="stylesheet" href="assets/dashboard.css?v=82">
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=82">
     <style>
         body { font-family: 'Malgun Gothic', sans-serif; }
         .toast-content p { display: inline; }
         .toast-content img { display: none; }
     </style>
+    <link rel="stylesheet" href="assets/weekly-comments.css?v=82">
+    <script src="assets/weekly-comments.js?v=82" defer></script>
 </head>
 <body class="gw-body dashboard-body">
     <a href="#main-content" class="gw-skip-link">본문으로 바로가기</a>
@@ -166,6 +169,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
                 <h1><?= smw_h($u_info['nickname']) ?>님의 업무 현황</h1>
             </div>
             <div class="dash-actions">
+                <a href="weekly_presentation.php?present=1">주간 회의 발표</a>
                 <a href="messenger.php"><i class="fa-regular fa-comments" aria-hidden="true"></i>메신저</a>
                 <a class="dash-primary" href="daily.php"><i class="fa-solid fa-pen" aria-hidden="true"></i>일일 업무 작성</a>
             </div>
@@ -195,9 +199,13 @@ $today_weekday = $weekday_labels[(int)date('w')];
                 <section class="dash-panel">
                     <header><h2>ERP 처리 대기</h2><a href="erp.php">사업 관리</a></header>
                     <?php foreach ($erp_queue as $org): ?>
-                    <a class="dash-row" href="erp.php?company=<?= (int)$org['id'] ?>&amp;tab=docs&amp;status=<?= $org['pending']?'pending':'approved' ?>">
-                        <span><b><?= smw_h($org['name']) ?></b><small>승인 대기 <?= (int)$org['pending'] ?>건 · 전환·입출고 대기 <?= (int)$org['ready'] ?>건</small></span>
-                    </a>
+                    <div class="dash-erp">
+                        <a href="erp.php?company=<?= (int)$org['id'] ?>"><?= smw_h($org['name']) ?></a>
+                        <div>
+                            <?php if ($org['pending']): ?><a href="erp.php?company=<?= (int)$org['id'] ?>&amp;tab=docs&amp;status=pending">승인 대기 <b><?= (int)$org['pending'] ?>건</b></a><?php endif; ?>
+                            <?php if ($org['ready']): ?><a href="erp.php?company=<?= (int)$org['id'] ?>&amp;tab=docs&amp;status=approved">전환·입출고 대기 <b><?= (int)$org['ready'] ?>건</b></a><?php endif; ?>
+                        </div>
+                    </div>
                     <?php endforeach; ?>
                 </section>
                 <?php endif; ?>
@@ -217,7 +225,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
                     <header><h2>안 읽은 코멘트</h2></header>
                     <?php if (!$recent_comments): ?><p>새 코멘트가 없습니다.</p><?php endif; ?>
                     <?php foreach ($recent_comments as $c): ?>
-                        <button type="button" class="dash-row" onclick="openDashboardComment(<?= (int)$c['task_id'] ?>, this.dataset.title)"
+                        <button type="button" class="dash-row" data-week-comment="<?= (int)$c['task_id'] ?>"
                                 data-title="<?= smw_h('[' . $c['company_name'] . '] ' . $c['plan_content']) ?>">
                             <span><b><?= smw_h($c['plan_content']) ?></b><small><?= smw_h($c['company_name']) ?> · <?= date('m.d H:i', strtotime($c['last_comment_time'])) ?></small></span>
                             <em><?= (int)$c['unread_count'] ?>건 읽기</em>
@@ -242,7 +250,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
                         <?php
                         $links = [
                             ['daily.php', 'pen-to-square', '일일 업무'],
-                            ['weekly_presentation.php', 'chart-column', '주간 보고'],
+                            ['weekly_presentation.php', 'chart-column', '주간 회의'],
                             ['task_history.php', 'clock-rotate-left', '업무 기록'],
                             ['approval_draft.php', 'file-signature', '결재 작성'],
                             ['approval_list.php', 'box-archive', '결재함'],
@@ -279,7 +287,7 @@ $today_weekday = $weekday_labels[(int)date('w')];
                             </a>
                         <?php endforeach; ?>
                     </div>
-                    <footer><a href="daily.php">업무 작성</a><a href="weekly_presentation.php">주간 보고</a></footer>
+                    <footer><a href="daily.php">업무 작성</a><a href="weekly_presentation.php">주간 회의</a></footer>
                 </section>
 
                 <section class="dash-panel">
@@ -310,94 +318,15 @@ $today_weekday = $weekday_labels[(int)date('w')];
         </div>
     </main>
 
-    <dialog id="commentModal" aria-labelledby="commentTaskTitle">
-        <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl flex flex-col h-[85vh] overflow-hidden">
-            <div class="p-4 border-b bg-blue-800 text-white flex justify-between items-center">
-                <h3 class="font-bold text-lg"><i class="fa-solid fa-comments mr-2"></i>업무 코멘트: <span id="commentTaskTitle" class="text-blue-100 text-sm"></span></h3>
-                <button onclick="closeCommentModal()" aria-label="코멘트 닫기" autofocus class="w-11 h-11 shrink-0 text-white hover:text-gray-200 text-xl"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div id="commentList" class="flex-grow overflow-y-auto p-6 bg-gray-50 space-y-4"></div>
-            <div class="p-4 border-t bg-white">
-                <input type="hidden" id="commentTaskId">
-                <div id="commentEditor" class="mb-2" style="height:200px;"></div>
-                <div class="flex justify-end"><button onclick="submitComment()" class="bg-blue-800 text-white px-6 py-2 rounded font-bold shadow-md hover:bg-blue-900">코멘트 남기기</button></div>
-            </div>
-        </div>
-    </dialog>
-
-    <script src="https://uicdn.toast.com/editor/latest/toastui-editor-all.min.js"></script>
+    <dialog id="weekComments" data-csrf="<?= smw_h(smw_csrf_token()) ?>" aria-labelledby="weekCommentTitle"></dialog>
     <script>
+        document.getElementById('weekComments').addEventListener('close',()=>location.reload());
         function toggleTodayTracker() {
             const body = document.getElementById('todayTrackerBody');
             body.hidden = !body.hidden;
             document.getElementById('todayToggle').setAttribute('aria-expanded', String(!body.hidden));
         }
 
-        function plainCommentEditor() {
-            const input = document.createElement('textarea');
-            input.setAttribute('aria-label','코멘트 내용');
-            input.placeholder = '편집기를 불러오지 못했습니다. 텍스트로 작성할 수 있습니다.';
-            input.rows = 6;
-            input.style.width = '100%';
-            document.querySelector('#commentEditor').replaceChildren(input);
-            return {
-                setHTML() { input.value = ''; },
-                getHTML() {
-                    const p = document.createElement('p');
-                    p.textContent = input.value.trim();
-                    return p.textContent ? '<p>' + p.innerHTML.replace(/\n/g,'<br>') + '</p>' : '';
-                }
-            };
-        }
-        const cEditor = window.toastui?.Editor ? new toastui.Editor({
-            el: document.querySelector('#commentEditor'), height: '200px', initialEditType: 'wysiwyg', toolbarItems: [['bold', 'italic', 'strike'], ['image', 'link']],
-            hooks: { addImageBlobHook: async (blob, callback) => { const fd = new FormData(); fd.append('file', blob); fd.append('smw_csrf', <?= json_encode(smw_csrf_token()) ?>); try { const res = await fetch('upload_image.php', {method:'POST', body:fd}).then(r=>r.json()); if(res.success) callback(res.url, 'Image'); } catch(e) {} } }
-        }) : plainCommentEditor();
-
-        let currentTaskId = 0;
-        let needsRefresh = false;
-
-        function openDashboardComment(taskId, title) { 
-            currentTaskId = taskId; 
-            needsRefresh = true; 
-            document.getElementById('commentTaskId').value = taskId; 
-            document.getElementById('commentTaskTitle').innerText = title; 
-            document.getElementById('commentModal').showModal();
-            loadComments(); 
-        }
-
-        function closeCommentModal() { 
-            document.getElementById('commentModal').close();
-        }
-
-        document.getElementById('commentModal').addEventListener('close', () => {
-            cEditor.setHTML('');
-            if(needsRefresh) location.reload();
-        });
-
-        async function loadComments() {
-            const fd = new FormData(); fd.append('action', 'load'); fd.append('task_id', currentTaskId);
-            const res = await fetch('task_comment_api.php', { method: 'POST', body: fd }).then(r => r.json());
-            const listDiv = document.getElementById('commentList'); listDiv.innerHTML = '';
-            if (res.data.length === 0) { listDiv.innerHTML = '<div class="text-center text-gray-400 py-10">첫 번째 코멘트를 남겨보세요!</div>'; return; }
-            res.data.forEach(c => {
-                const isMe = (parseInt(c.user_id) === parseInt(res.current_uid));
-                const alignClass = isMe ? 'justify-end' : 'justify-start';
-                const bgClass = isMe ? 'bg-teal-50 border-teal-200' : 'bg-white border-gray-200';
-                const delBtn = isMe ? `<button onclick="deleteComment(${c.id})" class="text-xs text-red-400 hover:text-red-600 ml-2">삭제</button>` : '';
-                listDiv.innerHTML += `<div class="flex ${alignClass}"><div class="max-w-[80%]"><div class="text-xs text-gray-500 mb-1 px-1 ${isMe ? 'text-right' : ''}"><span class="font-bold text-gray-700">[${c.position}] ${c.nickname}</span><span class="ml-2">${c.created_at.substring(0,16)}</span>${delBtn}</div><div class="p-3 rounded-xl border shadow-sm ${bgClass} toastui-editor-contents text-sm text-left">${c.content}</div></div></div>`;
-            });
-            listDiv.scrollTop = listDiv.scrollHeight;
-        }
-
-        async function submitComment() {
-            const content = cEditor.getHTML(); if(!content || content === '<p><br></p>') { alert('내용을 입력하세요.'); return; }
-            const fd = new FormData(); fd.append('action', 'add'); fd.append('task_id', currentTaskId); fd.append('content', content);
-            const res = await fetch('task_comment_api.php', { method: 'POST', body: fd }).then(r => r.json());
-            if(res.success) { cEditor.setHTML(''); loadComments(); }
-        }
-
-        async function deleteComment(cid) { if(!confirm('삭제?')) return; const fd = new FormData(); fd.append('action', 'delete'); fd.append('comment_id', cid); await fetch('task_comment_api.php', { method: 'POST', body: fd }); loadComments(); }
     </script>
 </body>
 </html>

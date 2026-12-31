@@ -341,12 +341,14 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
 <script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css" />
 <link rel="stylesheet" href="assets/daily-work.css?v=<?= substr(md5_file(__DIR__ . '/assets/daily-work.css'), 0, 12) ?>">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=4">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=82">
 <style>
     #toast { transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out; }
     .toast-show { opacity: 1; transform: translateY(0); }
     .toast-hide { opacity: 0; transform: translateY(-20px); pointer-events: none; }
 </style>
+    <link rel="stylesheet" href="assets/weekly-comments.css?v=82">
+    <script src="assets/weekly-comments.js?v=82" defer></script>
 </head>
 <body class="gw-body min-h-screen pb-10">
     <a href="#main-content" class="gw-skip-link">본문으로 바로가기</a>
@@ -530,7 +532,7 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
                             </span>
                         </label>
                         <div class="daily-action-panel">
-                            <button type="button" onclick="openCommentModal('<?= $t['group_task_ids'] ?>', this.getAttribute('data-title'), this)" data-title="<?= htmlspecialchars($t['plan_content'], ENT_QUOTES) ?>" class="daily-action-comment"><i class="fa-regular fa-comments"></i><span>코멘트</span><?= $t['group_comment_count'] > 0 ? "<b>{$t['group_comment_count']}</b>" : "" ?></button>
+                            <button type="button" data-week-comment="<?= smw_h($t['group_task_ids']) ?>" data-title="<?= htmlspecialchars($t['plan_content'], ENT_QUOTES) ?>" class="daily-action-comment"><i class="fa-regular fa-comments"></i><span>코멘트</span><b><?= (int)$t['group_comment_count'] ?></b></button>
                             <?php if (in_array($t['input_mode'] ?? 'classic', ['classic','daily'], true)): ?>
                                 <button type="button" class="series-open" data-series-id="<?= (int)$t['id'] ?>">기간 관리</button>
                             <?php endif; ?>
@@ -561,17 +563,7 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
         </div>
     </section>
 
-    <div id="commentModal" class="fixed inset-0 bg-black bg-opacity-70 hidden flex justify-center items-center z-50 p-4">
-        <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl flex flex-col h-[85vh] overflow-hidden">
-            <div class="p-4 border-b bg-teal-600 text-white flex justify-between items-center"><h3 class="font-bold text-lg"><i class="fa-solid fa-comments mr-2"></i>업무 코멘트: <span id="commentTaskTitle" class="text-teal-200 text-sm"></span></h3><button aria-label="댓글 창 닫기" onclick="closeCommentModal()" class="text-white hover:text-gray-200 text-xl"><i class="fa-solid fa-xmark"></i></button></div>
-            <div id="commentList" class="flex-grow overflow-y-auto p-6 bg-gray-50 space-y-4"></div>
-            <div class="p-4 border-t bg-white">
-                <input type="hidden" id="commentTaskId"><div id="commentEditor" class="mb-2 w-full bg-white" style="height:200px;"></div>
-                <div class="flex justify-end"><button onclick="submitComment()" class="bg-teal-600 text-white px-6 py-2 rounded font-bold shadow-md">코멘트 남기기</button></div>
-            </div>
-        </div>
-    </div>
-
+    <dialog id="weekComments" data-csrf="<?= smw_h(smw_csrf_token()) ?>" aria-labelledby="weekCommentTitle"></dialog>
     <script src="https://uicdn.toast.com/editor/latest/toastui-editor-all.min.js"></script>
     <script>
         const formTitle = document.getElementById('form-title');
@@ -583,7 +575,39 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
         let currentPresetId = 0;
         let presetReturnFocus = null;
 
-        const editor = new toastui.Editor({ el: document.querySelector('#editor'), height: '260px', initialEditType: 'wysiwyg', previewStyle: 'vertical', hooks: { addImageBlobHook: async (blob, callback) => { const fd = new FormData(); fd.append('file', blob); fd.append('smw_csrf', <?= json_encode(smw_csrf_token()) ?>); try { const res = await fetch('upload_image.php', {method:'POST', body:fd}).then(r=>r.json()); if(res.success) callback(res.url, 'Image'); } catch(e) {} } } });
+        // Keep the original HTML unchanged when the external editor is unavailable.
+        function basicEditor() {
+            const field = document.createElement('textarea');
+            const note = document.createElement('p');
+            field.setAttribute('aria-label','상세 내용 및 결과');
+            field.rows = 8;
+            field.style.cssText = 'width:100%;padding:12px;border:1px solid #bacbdf;border-radius:6px';
+            note.textContent = '서식 편집기를 불러오지 못해 기본 입력을 사용합니다.';
+            document.getElementById('editor').append(note,field);
+            let original='', initial='';
+            function escapeLines(value) {
+                const p=document.createElement('p');
+                p.textContent=value;
+                return value ? '<p>'+p.innerHTML.replace(/\n/g,'<br>')+'</p>' : '';
+            }
+            function reset(html) {
+                const template = document.createElement('template');
+                template.innerHTML = html.replace(/<br\s*\/?>|<\/(p|li|div)>/gi,'\n');
+                const rich = template.content.querySelector(':not(p,div,br)') || /<(p|div)\s/i.test(html);
+                field.value = initial = template.content.textContent.trim();
+                original = html;
+                field.readOnly = Boolean(rich);
+                document.getElementById('spellcheckBtn').disabled = field.readOnly;
+                note.textContent = rich ? '서식과 이미지를 보호하기 위해 본문을 읽기 전용으로 열었습니다. 편집기를 다시 불러오려면 새로고침하세요.' : '서식 편집기를 불러오지 못해 기본 입력을 사용합니다.';
+            }
+            return {
+                getHTML:()=>field.value===initial ? original : escapeLines(field.value),
+                setHTML:reset, getMarkdown:()=>field.value,
+                setMarkdown:value=>{if(!field.readOnly) field.value=value;},
+                focus:()=>field.focus()
+            };
+        }
+        const editor = window.toastui?.Editor ? new toastui.Editor({ el: document.querySelector('#editor'), height: '260px', initialEditType: 'wysiwyg', previewStyle: 'vertical', hooks: { addImageBlobHook: async (blob, callback) => { const fd = new FormData(); fd.append('file', blob); fd.append('smw_csrf', <?= json_encode(smw_csrf_token()) ?>); try { const res = await fetch('upload_image.php', {method:'POST', body:fd}).then(r=>r.json()); if(res.success) callback(res.url, 'Image'); } catch(e) {} } } }) : basicEditor();
 
         setTimeout(() => {
             document.querySelectorAll('#editor [contenteditable="true"], #editor textarea').forEach(el => {
@@ -1182,66 +1206,6 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
             else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
         });
 
-        let currentTaskId = ''; let currentCommentBtn = null;
-        
-        // ★ [핵심] 모달이 열릴 때 에디터를 그립니다. 숨겨져 있을 때 그리면 뻗어버리는 버그 원천 차단.
-        function openCommentModal(taskId, title, btn) { 
-            currentTaskId = taskId.toString(); 
-            currentCommentBtn = btn; 
-            document.getElementById('commentTaskId').value = currentTaskId; 
-            document.getElementById('commentTaskTitle').innerText = title; 
-            document.getElementById('commentModal').classList.remove('hidden'); 
-            
-            if (!window.cEditor) {
-                window.cEditor = new toastui.Editor({
-                    el: document.querySelector('#commentEditor'),
-                    height: '200px',
-                    initialEditType: 'wysiwyg',
-                    toolbarItems: [['bold', 'italic', 'strike'], ['image', 'link']],
-                    hooks: { addImageBlobHook: async (blob, callback) => { const fd = new FormData(); fd.append('file', blob); fd.append('smw_csrf', <?= json_encode(smw_csrf_token()) ?>); try { const res = await fetch('upload_image.php', {method:'POST', body:fd}).then(r=>r.json()); if(res.success) callback(res.url, 'Image'); } catch(e) {} } }
-                });
-            }
-            window.cEditor.setHTML('');
-            loadComments(); 
-        }
-        
-        function closeCommentModal() { 
-            document.getElementById('commentModal').classList.add('hidden'); 
-            if(window.cEditor) window.cEditor.setHTML(''); 
-        }
-        
-        async function loadComments() {
-            const fd = new FormData(); fd.append('action', 'load'); fd.append('task_id', currentTaskId);
-            const res = await fetch('task_comment_api.php', { method: 'POST', body: fd }).then(r => r.json());
-            if (currentCommentBtn) {
-                currentCommentBtn.querySelector('b')?.remove();
-                if (res.data.length) {
-                    const badge = document.createElement('b');
-                    badge.textContent = res.data.length;
-                    currentCommentBtn.append(badge);
-                }
-            }
-            const listDiv = document.getElementById('commentList'); listDiv.innerHTML = '';
-            if (res.data.length === 0) { listDiv.innerHTML = '<div class="text-center text-gray-400 py-10">첫 번째 코멘트를 남겨보세요!</div>'; return; }
-            res.data.forEach(c => {
-                const isMe = (parseInt(c.user_id) === parseInt(res.current_uid));
-                const alignClass = isMe ? 'justify-end' : 'justify-start';
-                const bgClass = isMe ? 'bg-teal-50 border-teal-200' : 'bg-white border-gray-200';
-                const delBtn = isMe ? `<button onclick="deleteComment(${c.id})" class="text-xs text-red-400 hover:text-red-600 ml-2">삭제</button>` : '';
-                listDiv.innerHTML += `<div class="flex ${alignClass}"><div class="max-w-[80%]"><div class="text-xs text-gray-500 mb-1 px-1 ${isMe ? 'text-right' : ''}"><span class="font-bold text-gray-700">[${c.position}] ${c.nickname}</span><span class="ml-2">${c.created_at.substring(0,16)}</span>${delBtn}</div><div class="p-3 rounded-xl border shadow-sm ${bgClass} toastui-editor-contents text-sm text-left">${c.content}</div></div></div>`;
-            });
-            listDiv.scrollTop = listDiv.scrollHeight;
-        }
-        
-        async function submitComment() { 
-            const content = window.cEditor.getHTML(); 
-            if(!content || content === '<p><br></p>') { alert('내용을 입력하세요.'); return; } 
-            const fd = new FormData(); fd.append('action', 'add'); fd.append('task_id', currentTaskId); fd.append('content', content); 
-            const res = await fetch('task_comment_api.php', { method: 'POST', body: fd }).then(r => r.json()); 
-            if(res.success) { window.cEditor.setHTML(''); loadComments(); } 
-        }
-        
-        async function deleteComment(cid) { if(!confirm('이 업무 1건과 댓글·첨부를 삭제할까요? 되돌릴 수 없습니다.')) return; const fd = new FormData(); fd.append('action', 'delete'); fd.append('comment_id', cid); await fetch('task_comment_api.php', { method: 'POST', body: fd }); loadComments(); }
     </script>
 <?php require __DIR__ . '/series_dialog.php'; ?>
 </body>

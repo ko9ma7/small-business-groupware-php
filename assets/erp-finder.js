@@ -10,9 +10,11 @@
     // Storage supplies only the ordering of links authorized by this response.
     const available = new Map();
     for (const entry of entries) {
-        if (!entry.url.startsWith('erp.php?') || available.has(entry.url)) continue;
+        if (available.has(entry.url)) continue;
         const url = new URL(entry.url, endpoint);
-        if (url.pathname !== endpoint.pathname || url.searchParams.get('company') !== String(company)) continue;
+        const local = url.pathname === endpoint.pathname && url.searchParams.get('company') === String(company);
+        const settings = entry.url === 'admin.php' || entry.url === 'organization_admin.php?tab=people&company_id=' + company;
+        if (url.origin !== endpoint.origin || (!local && !settings)) continue;
         const label = normalize(entry.title);
         const text = [label, normalize(entry.detail || ''), normalize(entry.group)].join(' ');
         available.set(entry.url, {...entry, label, text, initialLabel: initials(label), initials: initials(text)});

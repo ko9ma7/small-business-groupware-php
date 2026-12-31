@@ -14,6 +14,7 @@ require_once 'groupware_shell.php';
 $portal_identity = smw_portal_identity($conn);
 
 $uid = (int)$user['id'];
+$org_company = (int)($_GET['company_id'] ?? $_SESSION['org_company'][$uid] ?? 0);
 $allowed_tabs = ['companies', 'departments', 'people', 'relations', 'approvals'];
 $tab = in_array($_GET['tab'] ?? '', $allowed_tabs, true) ? (string)$_GET['tab'] : 'companies';
 
@@ -133,13 +134,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($manager_id < 1 || $target_id < 1 || $manager_id === $target_id) {
             $_SESSION['org_message'] = ['error', '작성자와 작업자를 다르게 선택해 주세요.'];
         } else {
-            $stmt = $conn->prepare("INSERT IGNORE INTO user_relations (viewer_id, target_id) VALUES (?, ?)");
+            $stmt = $conn->prepare("INSERT IGNORE INTO user_relations (viewer_id, target_id)
+                SELECT v.id, t.id FROM users v JOIN users t ON v.id<>t.id WHERE v.id=? AND t.id=?");
             $stmt->bind_param('ii', $manager_id, $target_id);
             $stmt->execute();
-            smw_audit_log($conn, 'relation.create', 'user', $manager_id, '작업자 선택 관계를 연결했습니다.');
-            $_SESSION['org_message'] = ['success', '작성자가 본문에서 선택할 작업자를 연결했습니다.'];
+            if ($stmt->affected_rows === 1) {
+                smw_audit_log($conn, 'relation.create', 'user', $manager_id, '작업자를 연결했습니다.');
+                $_SESSION['org_message'] = ['success', '보고 관계를 연결했습니다.'];
+            } else {
+                $_SESSION['org_message'] = ['error', '이미 연결되었거나 등록되지 않은 직원입니다.'];
+            }
         }
-        header('Location: organization_admin.php?tab=relations');
+        header("Location: organization_admin.php?tab=relations&company_id=$org_company");
         exit;
     }
 
@@ -149,9 +155,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $conn->prepare("DELETE FROM user_relations WHERE viewer_id=? AND target_id=?");
         $stmt->bind_param('ii', $manager_id, $target_id);
         $stmt->execute();
-        smw_audit_log($conn, 'relation.delete', 'user', $manager_id, '작업자 선택 관계를 해제했습니다.');
-        $_SESSION['org_message'] = ['success', '작업자 선택 연결을 해제했습니다. 기존 보고 데이터는 유지됩니다.'];
-        header('Location: organization_admin.php?tab=relations');
+        if ($stmt->affected_rows === 1) {
+            smw_audit_log($conn, 'relation.delete', 'user', $manager_id, '보고 관계를 해제했습니다.');
+            $_SESSION['org_message'] = ['success', '보고 관계를 해제했습니다. 기존 업무 기록은 유지됩니다.'];
+        } else {
+            $_SESSION['org_message'] = ['error', '이미 해제된 보고 관계입니다.'];
+        }
+        header("Location: organization_admin.php?tab=relations&company_id=$org_company");
         exit;
     }
 
@@ -172,9 +182,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->bind_param('siii', $name, $step1, $step2, $step3);
             $stmt->execute();
             smw_audit_log($conn, 'approval_template.create', 'approval_template', (int)$stmt->insert_id, "결재선을 저장했습니다: {$name}");
-            $_SESSION['org_message'] = ['success', '교차 회사 결재선을 저장했습니다.'];
+            $_SESSION['org_message'] = ['success', '결재선을 저장했습니다. 결재 양식에서 기본 결재선으로 지정할 수 있습니다.'];
         }
-        header('Location: organization_admin.php?tab=approvals');
+        header("Location: organization_admin.php?tab=approvals&company_id=$org_company");
         exit;
     }
 }
@@ -226,14 +236,21 @@ if ($assignment_res) $assignments = $assignment_res->fetch_all(MYSQLI_ASSOC);
 $relations = [];
 $relation_res = $conn->query(
     "SELECT r.viewer_id, r.target_id,
-            v.nickname AS manager_name, v.position AS manager_position,
-            t.nickname AS target_name, t.position AS target_position
+            v.nickname AS manager_name, v.position AS manager_position, v.username AS manager_login,
+            t.nickname AS target_name, t.position AS target_position, t.username AS target_login
      FROM user_relations r
      JOIN users v ON v.id=r.viewer_id
      JOIN users t ON t.id=r.target_id
      ORDER BY v.nickname, t.nickname"
 );
 if ($relation_res) $relations = $relation_res->fetch_all(MYSQLI_ASSOC);
+$links_by_viewer = [];
+foreach ($relations as $relation) $links_by_viewer[$relation['viewer_id']][] = (int)$relation['target_id'];
+$route_forms = [];
+if ($tab === 'approvals') {
+    $form_res = $conn->query("SELECT id, template_id, name FROM approval_forms WHERE template_id IS NOT NULL ORDER BY name");
+    if ($form_res) while ($linked = $form_res->fetch_assoc()) $route_forms[$linked['template_id']][] = $linked;
+}
 $approvals = [];
 $approval_res = $conn->query(
     "SELECT a.*, u1.nickname AS step1_name, u2.nickname AS step2_name, u3.nickname AS step3_name
@@ -245,8 +262,9 @@ $approval_res = $conn->query(
 );
 if ($approval_res) $approvals = $approval_res->fetch_all(MYSQLI_ASSOC);
 $company_map = array_column($companies, null, 'id');
-$selected = (int)($_GET['company_id'] ?? 0);
+$selected = $org_company;
 if (!isset($company_map[$selected])) $selected = (int)array_key_first($company_map);
+$_SESSION['org_company'][$uid] = $selected;
 $selected_name = $company_map[$selected]['name'] ?? '';
 $staff_counts = array_count_values(array_column($assignments, 'company_id'));
 $dept_counts = array_count_values(array_column($departments, 'company_id'));
@@ -254,6 +272,19 @@ $local_staff = array_filter($assignments, static fn($row) => (int)$row['company_
 $local_depts = array_filter($departments, static fn($row) => (int)$row['company_id'] === $selected);
 $edit = (int)($_GET['edit'] ?? 0);
 $editing = $tab === 'companies' ? ($company_map[$edit] ?? null) : (array_column($local_depts, null, 'id')[$edit] ?? null);
+function org_staff_picker(array $users, string $field): void
+{
+    ?>
+    <div class="ex-field"><label for="org-search">직원 검색</label><input id="org-search" type="search" placeholder="이름, 아이디, 소속"></div>
+    <div class="org-staff-list">
+        <?php foreach ($users as $person): ?>
+            <label><input type="checkbox" name="<?= $field ?>[]" value="<?= (int)$person['id'] ?>"><span><?= smw_h($person['nickname']) ?> · <?= smw_h($person['position']) ?> · <?= smw_h($person['username']) ?><small><?= smw_h($person['org_label'] ?: '소속 없음') ?></small></span><em hidden></em></label>
+        <?php endforeach; ?>
+        <p id="org-empty" hidden>검색 결과가 없습니다.</p>
+    </div>
+    <output id="org-selected" aria-live="polite">선택한 직원이 없습니다.</output>
+    <?php
+}
 ?>
 <!DOCTYPE html>
 <html lang="ko">
@@ -263,18 +294,26 @@ $editing = $tab === 'companies' ? ($company_map[$edit] ?? null) : (array_column(
     <title>회사·사업부·결재선 관리 - <?= smw_h($portal_identity['name']) ?></title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="assets/smw-extension.css?v=1">
-    <link rel="stylesheet" href="assets/groupware-shell.css?v=4">
-    <link rel="stylesheet" href="assets/organization-admin.css">
-    <script src="assets/organization-admin.js?v=2" defer></script>
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=82">
+    <link rel="stylesheet" href="assets/organization-admin.css?v=82">
+    <script src="assets/organization-admin.js?v=82" defer></script>
 </head>
 <body class="gw-body">
 <?php smw_render_shell_header('organization', '회사·사업부 관리', true, (string)$user['nickname']); ?>
 
 <main class="ex-shell ex-page">
     <section class="ex-heading">
-        <div><h1>조직 관리</h1><p>사업자별로 회사를 등록하고 직원을 연결하세요. 한 직원이 여러 회사에서 일할 수 있습니다.</p></div>
-        <div><a class="ex-button primary" href="business_setup.php">사업자 빠른 등록</a>
-        <a class="ex-button" href="form_admin.php">결재 양식 관리</a></div>
+        <div><h1>조직·결재선</h1><p><?= match ($tab) {
+            'relations' => '보고 관계는 모든 사업자에 공통으로 적용됩니다. 연결한 작업자의 주간 보고를 작성자가 볼 수 있습니다.',
+            'approvals' => '결재선은 사업자와 관계없이 만들 수 있습니다. 사용할 사업자는 결재 양식에서 지정하세요.',
+            'departments' => '사업자를 선택한 후 사업부와 상위 부서를 지정하세요.',
+            'people' => '직원 한 명을 여러 사업자에 연결할 수 있습니다. ERP 권한은 소속을 지정한 뒤 별도로 설정하세요.',
+            default => '기존 사업자를 수정하거나 새 사업자와 소속 직원을 함께 등록할 수 있습니다.'
+        } ?></p></div>
+        <?php if ($tab === 'approvals'): ?><a class="ex-button" href="form_admin.php">결재 양식 관리</a>
+        <?php elseif ($tab === 'relations'): ?><a class="ex-button" href="weekly_presentation.php">주간 보고 보기</a>
+        <?php elseif ($tab === 'people' && $selected): ?><a class="ex-button" href="erp.php?company=<?= $selected ?>&amp;tab=access">ERP 권한 설정</a>
+        <?php else: ?><a class="ex-button primary" href="business_setup.php">사업자 빠른 등록</a><?php endif; ?>
     </section>
     <?php if($message): ?><div class="ex-message <?= smw_h($message[0]) ?>" role="status"><?= smw_h($message[1]) ?></div><?php endif; ?>
     <nav class="ex-tabs" aria-label="조직 관리 탭">
@@ -285,7 +324,7 @@ $editing = $tab === 'companies' ? ($company_map[$edit] ?? null) : (array_column(
     <?php if ($tab === 'companies'): ?>
     <div class="ex-admin-grid">
         <section class="ex-card">
-            <div class="ex-card-head"><h2>등록 회사 <?= count($companies) ?>곳</h2><a class="org-link" href="?tab=companies#org-edit">+ 회사 추가</a></div>
+            <div class="ex-card-head"><h2>등록 회사 <?= count($companies) ?>곳</h2><a class="org-link" href="?tab=companies&amp;company_id=<?= $selected ?>#org-edit">+ 회사 추가</a></div>
             <?php if (!$companies): ?><p class="ex-empty">먼저 회사명을 입력해 첫 회사를 등록하세요.</p><?php endif; ?>
             <?php foreach ($companies as $company): $id = (int)$company['id']; ?>
                 <div class="org-row <?= $selected === $id ? 'current' : '' ?>">
@@ -308,7 +347,7 @@ $editing = $tab === 'companies' ? ($company_map[$edit] ?? null) : (array_column(
                 <div class="ex-field"><label for="code">회사 코드 <?= $editing ? '(고정)' : '(선택)' ?></label><input id="code" name="code" maxlength="20" <?= $editing ? 'readonly' : '' ?> value="<?= smw_h($editing['code'] ?? '') ?>" placeholder="비워 두면 자동 생성"></div>
                 <div class="ex-field"><label for="color">구분 색상</label><input id="color" type="color" name="color" value="<?= smw_h($editing['color'] ?? '#1556b3') ?>"></div>
                 <button class="ex-button primary" type="submit"><?= $editing ? '수정 사항 저장' : '회사 등록' ?></button>
-                <?php if ($editing): ?><a class="org-link" href="?tab=companies">수정 취소</a><?php endif; ?>
+                <?php if ($editing): ?><a class="org-link" href="?tab=companies&amp;company_id=<?= $selected ?>">수정 취소</a><?php endif; ?>
             </form>
         </section>
     </div>
@@ -364,7 +403,7 @@ $editing = $tab === 'companies' ? ($company_map[$edit] ?? null) : (array_column(
             <?php foreach ($local_staff as $assignment): ?>
                 <div class="org-row">
                     <div><strong><?= smw_h($assignment['nickname']) ?></strong> <?= smw_h($assignment['position']) ?> · <?= smw_h($assignment['username']) ?><small><?= smw_h($assignment['department_name'] ?: '사업부 미지정') ?> · <?= $assignment['is_primary'] ? '주 소속' : '추가 소속' ?></small></div>
-                    <form method="post" onsubmit="return confirm('이 회사 소속만 해제합니다. 계정과 기존 보고서는 유지됩니다. 계속할까요?')">
+                    <form method="post" onsubmit="return confirm('이 회사의 소속과 ERP 권한이 해제됩니다. 계정과 기존 보고서는 유지됩니다. 계속할까요?')">
                         <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
                         <input type="hidden" name="action" value="remove_assignment">
                         <input type="hidden" name="user_id" value="<?= (int)$assignment['user_id'] ?>">
@@ -380,14 +419,7 @@ $editing = $tab === 'companies' ? ($company_map[$edit] ?? null) : (array_column(
                 <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
                 <input type="hidden" name="action" value="assign_user">
                 <input type="hidden" name="company_id" value="<?= $selected ?>">
-                <div class="ex-field"><label for="org-search">직원 검색</label><input id="org-search" type="search" placeholder="이름, 아이디, 소속"></div>
-                <div class="org-staff-list">
-                    <?php foreach ($users as $person): ?>
-                        <label><input type="checkbox" name="user_ids[]" value="<?= (int)$person['id'] ?>"><span><?= smw_h($person['nickname']) ?> · <?= smw_h($person['position']) ?> · <?= smw_h($person['username']) ?><small><?= smw_h($person['org_label'] ?: '소속 없음') ?></small></span></label>
-                    <?php endforeach; ?>
-                    <p id="org-empty" hidden>검색 결과가 없습니다.</p>
-                </div>
-                <output id="org-selected" aria-live="polite">선택한 직원이 없습니다.</output>
+                <?php org_staff_picker($users, 'user_ids'); ?>
                 <div class="ex-field"><label for="org_department">사업부</label>
                     <select id="org_department" name="department_id">
                         <option value="keep">기존 부서 유지 · 새 직원은 미지정</option><option value="">사업부 미지정으로 변경</option>
@@ -403,27 +435,140 @@ $editing = $tab === 'companies' ? ($company_map[$edit] ?? null) : (array_column(
     <?php endif; ?>
     <?php endif; ?>
 
-    <?php elseif($tab==='relations'): ?>
+    <?php elseif ($tab === 'relations'): ?>
     <div class="ex-admin-grid">
-        <section class="ex-card">
-            <div class="ex-card-head"><div><h2>작성자 → 선택 가능 작업자</h2><p>본인 일일보고 본문에 작업자별 기록 줄을 넣기 위한 관계</p></div></div>
-            <?php if(empty($relations)): ?><div class="ex-empty">연결된 작업자 선택 관계가 없습니다.</div><?php else: ?><div class="ex-table-wrap"><table class="ex-table"><thead><tr><th>보고서 작성자</th><th>선택 가능 작업자</th><th>관리</th></tr></thead><tbody><?php foreach($relations as $relation): ?><tr><td data-label="보고서 작성자"><strong><?= smw_h($relation['manager_name']) ?></strong> · <?= smw_h($relation['manager_position']) ?></td><td data-label="선택 가능 작업자"><strong><?= smw_h($relation['target_name']) ?></strong> · <?= smw_h($relation['target_position']) ?></td><td data-label="관리"><form method="post" onsubmit="return confirm('작업자 선택 관계만 해제합니다. 계속할까요?')"><input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>"><input type="hidden" name="action" value="remove_relation"><input type="hidden" name="manager_id" value="<?= (int)$relation['viewer_id'] ?>"><input type="hidden" name="target_id" value="<?= (int)$relation['target_id'] ?>"><button class="ex-button danger" type="submit">해제</button></form></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+        <section class="ex-card" data-org-list>
+            <div class="ex-card-head">
+                <h2>보고 관계 <span><?= count($relations) ?>건</span></h2>
+                <a class="org-link" href="#org-edit">작업자 연결</a>
+            </div>
+            <?php if (!$relations): ?><p class="ex-empty">아직 연결한 작업자가 없습니다.</p>
+            <?php else: ?>
+                <div class="ex-field org-filter" hidden>
+                    <input aria-label="보고 관계 검색" type="search" placeholder="작성자 또는 작업자 이름, 아이디 검색">
+                    <span role="status"></span>
+                </div>
+                <?php foreach ($relations as $relation): ?>
+                    <div class="org-row">
+                        <div class="org-route">
+                            <div><strong><?= smw_h($relation['manager_name']) ?></strong> <?= smw_h($relation['manager_position']) ?><small>작성자 · <?= smw_h($relation['manager_login']) ?></small></div>
+                            <span aria-hidden="true">→</span>
+                            <div><strong><?= smw_h($relation['target_name']) ?></strong> <?= smw_h($relation['target_position']) ?><small>작업자 · <?= smw_h($relation['target_login']) ?></small></div>
+                        </div>
+                        <form method="post" onsubmit="return confirm('보고 관계를 해제할까요? 기존 업무 기록은 유지됩니다.')">
+                            <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
+                            <input type="hidden" name="action" value="remove_relation">
+                            <input type="hidden" name="manager_id" value="<?= (int)$relation['viewer_id'] ?>">
+                            <input type="hidden" name="target_id" value="<?= (int)$relation['target_id'] ?>">
+                            <button class="ex-button danger" type="submit" aria-label="<?= smw_h($relation['manager_name'].' → '.$relation['target_name']) ?> 연결 해제">해제</button>
+                        </form>
+                    </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </section>
-        <section class="ex-card">
-            <div class="ex-card-head"><div><h2>작업자 선택 관계 연결</h2><p>작성자가 본인 보고서에 넣을 작업자 이름을 선택할 수 있게 합니다.</p></div></div>
-            <form class="ex-card-body ex-stack" method="post"><input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>"><input type="hidden" name="action" value="add_relation"><div class="ex-field"><label for="manager_id">보고서 작성자</label><select id="manager_id" name="manager_id" required><?php foreach($users as $person): ?><option value="<?= (int)$person['id'] ?>"><?= smw_h($person['nickname']) ?> · <?= smw_h($person['position']) ?><?= $person['org_label']?' · '.smw_h($person['org_label']):'' ?></option><?php endforeach; ?></select></div><div class="ex-field"><label for="target_id">선택 가능 작업자</label><select id="target_id" name="target_id" required><?php foreach($users as $person): ?><option value="<?= (int)$person['id'] ?>"><?= smw_h($person['nickname']) ?> · <?= smw_h($person['position']) ?><?= $person['org_label']?' · '.smw_h($person['org_label']):'' ?></option><?php endforeach; ?></select></div><button class="ex-button primary" type="submit">작업자 선택 관계 연결</button></form>
+        <section class="ex-card" id="org-edit" tabindex="-1">
+            <div class="ex-card-head"><div><h2>작업자 연결</h2><p>한 작성자에게 여러 작업자를 연결할 수 있습니다. 일일 업무에서 작업자를 선택할 때도 이 관계를 사용합니다.</p></div></div>
+            <noscript>
+                <form class="ex-card-body ex-stack" method="post">
+                    <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
+                    <input type="hidden" name="action" value="add_relation">
+                    <?php foreach (['manager_id'=>'작성자','target_id'=>'작업자'] as $field=>$label): ?>
+                        <div class="ex-field"><label for="<?= $field ?>"><?= $label ?></label>
+                        <select id="<?= $field ?>" name="<?= $field ?>" required>
+                            <option value="">선택</option>
+                            <?php foreach ($users as $person): ?><option value="<?= (int)$person['id'] ?>"><?= smw_h($person['nickname'].' · '.$person['username']) ?></option><?php endforeach; ?>
+                        </select></div>
+                    <?php endforeach; ?>
+                    <button class="ex-button primary" type="submit">작업자 연결</button>
+                </form>
+            </noscript>
+            <form class="ex-card-body ex-stack" method="post" id="org-staff" action="admin.php" data-org-remote hidden>
+                <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
+                <input type="hidden" name="action" value="add_relation">
+                <div class="ex-field">
+                    <label for="viewer_id">보고서 작성자</label>
+                    <select id="viewer_id" name="viewer_id" required>
+                        <option value="">작성자 선택</option>
+                        <?php foreach ($users as $person): $id = (int)$person['id']; ?>
+                            <option value="<?= $id ?>" data-linked="<?= implode(',', $links_by_viewer[$id] ?? []) ?>"><?= smw_h($person['nickname'].' · '.$person['position'].' · '.$person['username'].' · '.($person['org_label'] ?: '소속 없음')) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php org_staff_picker($users, 'target_ids'); ?>
+                <button class="ex-button primary" type="submit">선택한 작업자 연결</button>
+            </form>
         </section>
     </div>
 
     <?php else: ?>
     <div class="ex-admin-grid">
-        <section class="ex-card">
-            <div class="ex-card-head"><div><h2>등록 결재선</h2><p>결재 양식에서 사용할 순서를 확인하세요.</p></div></div>
-            <?php if(empty($approvals)): ?><div class="ex-empty">등록된 결재선이 없습니다.</div><?php else: ?><div class="ex-table-wrap"><table class="ex-table"><thead><tr><th>결재선</th><th>1차</th><th>2차</th><th>3차</th></tr></thead><tbody><?php foreach($approvals as $approval): ?><tr><td data-label="결재선"><strong><?= smw_h($approval['name']) ?></strong></td><td data-label="1차"><?= smw_h($approval['step1_name'] ?: '-') ?></td><td data-label="2차"><?= smw_h($approval['step2_name'] ?: '-') ?></td><td data-label="3차"><?= smw_h($approval['step3_name'] ?: '-') ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+        <section class="ex-card" data-org-list>
+            <div class="ex-card-head">
+                <div><h2>등록 결재선 <span><?= count($approvals) ?>개</span></h2><p>양식에서 사용 중인 결재선은 해당 양식의 기본 결재선을 변경한 후 삭제할 수 있습니다.</p></div>
+                <a class="org-link" href="#org-edit">결재선 추가</a>
+            </div>
+            <?php if (!$approvals): ?><p class="ex-empty">아직 등록한 결재선이 없습니다.</p>
+            <?php else: ?>
+                <div class="ex-field org-filter" hidden>
+                    <input aria-label="결재선 검색" type="search" placeholder="결재선, 결재자, 연결된 양식 검색">
+                    <span role="status"></span>
+                </div>
+                <?php foreach ($approvals as $approval):
+                    $id = (int)$approval['id'];
+                    $linked_forms = $route_forms[$id] ?? [];
+                    $steps = [];
+                    foreach ([1,2,3] as $step) {
+                        if ($approval["step{$step}_id"]) $steps[] = $approval["step{$step}_name"] ?: '미등록 직원';
+                    }
+                    ?>
+                    <div class="org-row">
+                        <div class="org-approval">
+                            <strong><?= smw_h($approval['name']) ?></strong>
+                            <small><?= smw_h(implode(' → ', $steps)) ?></small>
+                            <?php if ($linked_forms): ?>
+                                <details>
+                                    <summary>연결된 양식 <?= count($linked_forms) ?>개</summary>
+                                    <?php foreach ($linked_forms as $linked): ?>
+                                        <a href="form_admin.php?id=<?= (int)$linked['id'] ?>#builder"><?= smw_h($linked['name']) ?></a>
+                                    <?php endforeach; ?>
+                                </details>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (!$linked_forms): ?>
+                            <form method="post" action="admin.php" data-org-remote>
+                                <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
+                                <input type="hidden" name="action" value="del_template">
+                                <input type="hidden" name="template_id" value="<?= $id ?>">
+                                <button class="ex-button danger" type="submit" aria-label="<?= smw_h($approval['name']) ?> 결재선 삭제" disabled>삭제</button>
+                                <noscript>삭제하려면 자바스크립트를 켜세요.</noscript>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </section>
-        <section class="ex-card">
-            <div class="ex-card-head"><div><h2>교차 회사 결재선</h2><p>회사·사업부와 무관하게 결재자를 선택할 수 있습니다.</p></div></div>
-            <form class="ex-card-body ex-stack" method="post"><input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>"><input type="hidden" name="action" value="save_approval"><div class="ex-field"><label for="approval_name">결재선 이름</label><input id="approval_name" maxlength="100" name="name" required placeholder="예: 현장 구매 결재"></div><?php foreach([1,2,3] as $step): ?><div class="ex-field"><label for="step<?= $step ?>"><?= $step ?>차 결재자<?= $step>1?' (선택)':'' ?></label><select id="step<?= $step ?>" name="step<?= $step ?>" <?= $step===1?'required':'' ?>><option value="">선택 안 함</option><?php foreach($users as $person): ?><option value="<?= (int)$person['id'] ?>"><?= smw_h($person['nickname']) ?> · <?= smw_h($person['position']) ?><?= $person['org_label']?' · '.smw_h($person['org_label']):'' ?></option><?php endforeach; ?></select></div><?php endforeach; ?><button class="ex-button primary" type="submit">결재선 저장</button></form>
+        <section class="ex-card" id="org-edit" tabindex="-1">
+            <div class="ex-card-head"><div><h2>결재선 추가</h2><p>1차부터 순서대로 서로 다른 결재자를 선택하세요.</p></div></div>
+            <form class="ex-card-body ex-stack" method="post">
+                <input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>">
+                <input type="hidden" name="action" value="save_approval">
+                <div class="ex-field">
+                    <label for="approval_name">결재선 이름</label>
+                    <input id="approval_name" maxlength="100" name="name" required placeholder="예) 현장 구매 결재">
+                </div>
+                <?php foreach ([1,2,3] as $step): ?>
+                    <div class="ex-field">
+                        <label for="step<?= $step ?>"><?= $step ?>차 결재자<?= $step>1?' (선택)':'' ?></label>
+                        <select id="step<?= $step ?>" name="step<?= $step ?>" <?= $step===1?'required':'' ?>>
+                            <option value=""><?= $step===1?'결재자 선택':'선택 안 함' ?></option>
+                            <?php foreach ($users as $person): ?>
+                                <option value="<?= (int)$person['id'] ?>"><?= smw_h($person['nickname'].' · '.$person['position'].' · '.$person['username'].' · '.($person['org_label'] ?: '소속 없음')) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endforeach; ?>
+                <button class="ex-button primary" type="submit">결재선 저장</button>
+            </form>
         </section>
     </div>
     <?php endif; ?>

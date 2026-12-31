@@ -8,6 +8,10 @@ function erp_finder(mysqli $db, array $v, array $tabs): array
         $entries[] = compact('title','detail','group','url');
     };
     foreach ($tabs as $key=>$name) $add($name,erp_tips()[$key][0],'메뉴',erp_url($key));
+    if ($v['admin']) {
+        $add('관리 홈','직원 계정과 포털 설정','관리','admin.php');
+        $add('직원 소속','이 사업자의 직원 배정','관리','organization_admin.php?tab=people&company_id='.$company);
+    }
     if ($v['write']) {
         foreach (erp_kinds() as $kind=>$name) $add($name.' 작성','새 거래 문서','바로가기',erp_url('docs',['new'=>$kind]));
         foreach (['partners','items'] as $key) $add($tabs[$key].' 등록','새로 입력','바로가기',erp_url($key,['new'=>1]));
@@ -30,6 +34,7 @@ function erp_finder(mysqli $db, array $v, array $tabs): array
 function erp_tips(): array
 {
     return [
+        'week'=>['이번 주 처리 순서','문서의 거래 기한을 기준으로 모았습니다. 확정 전에는 입출고 일정을, 거래 확정 후에는 남은 수금·지급액을 확인하세요. 회의 화면에는 거래 금액이 자동으로 표시되지 않습니다.'],
         'home'=>['오늘 처리할 일','기한을 넘긴 건부터 확인하세요. 처리 목록에서 문서를 열면 상태에 따라 다음 작업이 표시됩니다.'],
         'docs'=>['견적부터 수금까지','견적을 승인받은 뒤 수주로 전환하세요. 수주와 발주는 별도 승인이 필요합니다. 입출고 확정 전에는 재고가 바뀌지 않습니다.'],
         'items'=>['품목과 안전 재고','단가는 품목을 선택할 때 문서에 입력됩니다. 서비스는 재고 관리를 끄세요. 거래 이력이 있는 품목은 새 코드로 등록하고 기존 코드는 사용을 중지하세요.'],
@@ -46,6 +51,7 @@ function erp_icon(string $key): string
 {
     $paths = [
         'home'=>'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+        'week'=>'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M8 14h2 M14 14h2 M8 17h2',
         'docs'=>'M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4',
         'partners'=>'M4 21V5l10-2v18 M14 9h6v12 M2 21h20 M8 8h2 M8 12h2 M8 16h2',
         'items'=>'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5',
@@ -72,7 +78,8 @@ function erp_workspace(array $v,array $tabs,array $companies,array $finder): voi
     <aside class="ew-rail no-print">
         <div class="ew-identity">
         <form method="get">
-            <input type="hidden" name="tab" value="<?= $tab ?>">
+            <input type="hidden" name="tab" value="<?= !$v['admin'] && in_array($tab,['review','history'],true) ? 'home' : $tab ?>">
+            <?php if ($tab==='week'): ?><input type="hidden" name="date" value="<?= smw_h($v['week_date']) ?>"><?php endif; ?>
             <label for="erp-company">사업자 선택</label>
             <select id="erp-company" name="company" autocomplete="off">
             <?php foreach ($companies as $org): ?><option value="<?= (int)$org['id'] ?>" <?= $org['id']==$company['id']?'selected':'' ?>><?= smw_h($org['name'].' · '.$org['code']) ?></option><?php endforeach; ?>
@@ -82,7 +89,7 @@ function erp_workspace(array $v,array $tabs,array $companies,array $finder): voi
         <button class="ew-show" type="button" aria-expanded="false" aria-controls="ewNav"><?= erp_icon('menu') ?> ERP 메뉴</button>
         </div>
         <nav id="ewNav" aria-label="ERP 업무">
-        <?php foreach (['업무'=>['home','docs','balances'],'거래·물류'=>['partners','items','stock'],'관리'=>['review','history','access']] as $group=>$keys):
+        <?php foreach (['업무'=>['home','week','docs','balances'],'거래·물류'=>['partners','items','stock'],'관리'=>['review','history','access']] as $group=>$keys):
             if (!array_intersect($keys,array_keys($tabs))) continue; ?>
             <span><?= $group ?></span>
             <?php foreach ($keys as $key): if (!isset($tabs[$key])) continue; ?>
@@ -306,9 +313,74 @@ function erp_readiness(array $v): void
         <?php if ($approvers===1 && !$v['policy']['allow_self']): ?>
             <p class="erp-late">승인자가 한 명뿐이라 그 사람이 작성한 문서는 승인할 수 없습니다. 다른 직원에게 승인 권한을 주거나 단독 운영 시에만 본인 승인을 허용하세요.</p>
         <?php endif; ?>
-        <div class="erp-row"><a href="organization_admin.php?tab=people">직원 소속 관리</a>
+        <div class="erp-row"><a href="organization_admin.php?tab=people&amp;company_id=<?= (int)$v['company']['id'] ?>">직원 소속 관리</a>
         <?php if ($members>$grants): ?><a href="<?= smw_h(erp_url('access',['unassigned'=>1])) ?>#erp-team">권한 미지정 <?= $members-$grants ?>명 확인</a><?php endif; ?>
         <a href="<?= smw_h(erp_url('history')) ?>">권한 변경 이력 확인</a></div>
+    </section>
+    <?php
+}
+
+function erp_week_plan(array $v): array
+{
+    $first=(new DateTimeImmutable($v['week_date']))->modify('monday this week');
+    $days=[];
+    for ($i=0;$i<7;$i++) {
+        $date=$first->modify("+$i days")->format('Y-m-d');
+        $days[$date]=['docs'=>[],'sale'=>0,'purchase'=>0];
+    }
+    foreach (erp_queue($v) as $job) {
+        $date=$job['due_date'];
+        if (!isset($days[$date])) continue;
+        $days[$date]['docs'][]=$job;
+        if ($job['group']==='cash') $days[$date][$job['kind']]+=$job['amount'];
+    }
+    return $days;
+}
+
+function erp_week(array $v): void
+{
+    $days=erp_week_plan($v);
+    $first=new DateTimeImmutable(array_key_first($days));
+    $total=array_sum(array_map('count',array_column($days,'docs')));
+    ?>
+    <section class="erp-panel ew-week">
+        <div class="erp-top">
+            <h2><?= $first->format('Y.m.d') ?> – <?= $first->modify('+6 days')->format('m.d') ?> <small><?= $total ?>건</small></h2>
+            <nav aria-label="주간 처리 일정 이동" class="erp-row no-print">
+                <?php foreach (['-7 days'=>'지난주','today'=>'이번 주','+7 days'=>'다음 주'] as $delta=>$label): ?>
+                <a class="erp-btn" href="<?= smw_h(erp_url('week',['date'=>$delta==='today'?$v['today']:$first->modify($delta)->format('Y-m-d')])) ?>"><?= $label ?></a>
+                <?php endforeach; ?>
+            </nav>
+        </div>
+        <p class="erp-muted">선택한 주에 기한이 있는 미처리 문서입니다. 수금·지급은 거래 확정 후 현재 남은 금액입니다.</p>
+        <nav class="ew-weekdays" aria-label="날짜별 미처리 문서">
+        <?php foreach ($days as $date=>$day): ?>
+            <a href="#due-<?= $date ?>" <?= $date===$v['today']?'aria-current="date"':'' ?>>
+                <span><?= date('n.j',strtotime($date)) ?> <small><?= mb_substr(smw_weekday_label((int)date('N',strtotime($date))),0,1,'UTF-8') ?></small></span>
+                <b><?= count($day['docs']) ?>건</b>
+            </a>
+        <?php endforeach; ?>
+        </nav>
+        <div class="ew-cash-summary">
+            <span>받을 금액 <b><?= number_format(array_sum(array_column($days,'sale'))) ?>원</b></span>
+            <span>지급할 금액 <b><?= number_format(array_sum(array_column($days,'purchase'))) ?>원</b></span>
+            <a href="<?= smw_h(erp_url('home',['queue'=>'late'])) ?>#queue">전체 기한 경과 문서</a>
+        </div>
+    </section>
+    <section class="erp-panel ew-dates">
+        <?php foreach ($days as $date=>$day): ?>
+        <div id="due-<?= $date ?>" tabindex="-1">
+            <h3><?= date('n월 j일',strtotime($date)) ?> <?= smw_weekday_label((int)date('N',strtotime($date))) ?><?= $date===$v['today']?' · 오늘':'' ?></h3>
+            <?php if (!$day['docs']): ?><span class="erp-muted">처리할 문서 없음</span><?php endif; ?>
+            <?php foreach ($day['docs'] as $d): ?>
+                <a class="erp-line" href="<?= smw_h(erp_url('docs',['id'=>$d['id']])) ?>">
+                    <span><b><?= smw_h($d['label']) ?></b>　<?= smw_h($d['title']) ?>
+                        <small><?= smw_h($d['partner_name'].' · '.$d['number'].' · '.$d['creator']) ?></small></span>
+                    <strong><?= number_format($d['amount']) ?>원<small><?= $d['group']==='cash'?'미정산 잔액':'문서 금액' ?></small></strong>
+                </a>
+            <?php endforeach; ?>
+        </div>
+        <?php endforeach; ?>
     </section>
     <?php
 }
