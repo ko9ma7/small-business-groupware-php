@@ -294,7 +294,7 @@ function org_staff_picker(array $users, string $field): void
     <title>회사·사업부·결재선 관리 - <?= smw_h($portal_identity['name']) ?></title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="assets/smw-extension.css?v=1">
-    <link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=85">
     <link rel="stylesheet" href="assets/organization-admin.css?v=82">
     <script src="assets/organization-admin.js?v=82" defer></script>
 </head>

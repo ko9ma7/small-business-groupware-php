@@ -1,6 +1,6 @@
 <?php
 // 파일명: /smw/board.php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 error_reporting(0); ini_set('display_errors', 0);
 include 'db_conn.php';
 
@@ -62,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_post'])) {
 <title>사내 게시판 - <?= smw_h($portal_identity['name']) ?></title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <?php if($action !== 'list'): ?><link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css"><?php endif; ?>
-<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=85">
 <link rel="stylesheet" href="assets/legacy-pages.css?v=84">
 </head>
 <body class="gw-body">

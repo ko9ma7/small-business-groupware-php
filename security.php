@@ -14,12 +14,31 @@ function smw_csrf_token(): string
     return $_SESSION['smw_csrf'];
 }
 
+function smw_valid_csrf(): bool
+{
+    $token = $_POST['smw_csrf'] ?? null;
+    return is_string($token) && isset($_SESSION['smw_csrf']) &&
+        is_string($_SESSION['smw_csrf']) && $_SESSION['smw_csrf'] !== '' &&
+        hash_equals($_SESSION['smw_csrf'], $token);
+}
+
 function smw_verify_csrf(): void
 {
-    if (!hash_equals(smw_csrf_token(), (string)($_POST['smw_csrf'] ?? ''))) {
-        http_response_code(419);
-        exit('요청이 만료되었습니다. 새로고침 후 다시 시도해 주세요.');
+    if (smw_valid_csrf()) return;
+
+    $message = '요청이 만료되어 저장하지 않았습니다. 화면을 다시 연 뒤 시도해 주세요.';
+    header('Cache-Control: private, no-store');
+    if (($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate' ||
+        str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'text/html')) {
+        // A browser navigation can return to a fresh GET. Never replay a stale POST.
+        $_SESSION['request_expired'] = $message;
+        header('Location: index.php', true, 303);
+        exit;
     }
+    http_response_code(403);
+    header('Content-Type: application/json; charset=utf-8');
+    exit(json_encode(['success'=>false, 'code'=>'expired', 'error'=>$message, 'message'=>$message, 'msg'=>$message],
+        JSON_UNESCAPED_UNICODE));
 }
 
 function smw_client_ip_hash(): string

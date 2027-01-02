@@ -23,21 +23,40 @@
             if (!row.hidden) count++;
         }
         get('event-count').textContent = (date ? date.slice(5).replace('-', '/') : '월 전체') + ' ' + count + '건';
-        get('empty-events').hidden = count > 0;
+        const empty = get('empty-events');
+        empty.hidden = count > 0;
+        if (!count) empty.textContent = scope.value ? '이 범위의 일정이 없습니다. 다른 공개 범위를 선택해 보세요.'
+            : date ? '선택한 날에 등록된 일정이 없습니다.' : '이번 달에 등록된 일정이 없습니다.';
         get('clear-day').hidden = !date;
     }
-    days.forEach(button => button.onclick = () => {
-        date = button.dataset.day === date ? '' : button.dataset.day;
+    function restoreDay() {
+        const target = days.find(button => '#day-' + button.dataset.day === location.hash);
+        date = target?.dataset.day || '';
         refresh();
+        if (target) {
+            const heading = get('event-count');
+            heading.focus({preventScroll:true});
+            if (heading.getBoundingClientRect().bottom > innerHeight * .7) heading.scrollIntoView({block:'start'});
+        }
+    }
+    function selectDay(day) {
+        date = day;
+        const url = new URL(location.href);
+        url.hash = day ? 'day-' + day : '';
+        history.replaceState(history.state, '', url);
+        refresh();
+    }
+    days.forEach(button => button.onclick = () => {
+        selectDay(button.dataset.day === date ? '' : button.dataset.day);
     });
     get('clear-day').onclick = () => {
         const previous = days.find(day => day.dataset.day === date);
-        date = '';
-        refresh();
+        selectDay('');
         previous?.focus();
     };
     scope.onchange = refresh;
-    refresh();
+    window.addEventListener('hashchange', restoreDay);
+    restoreDay();
 
     const dialog = get('event-editor');
     const fields = get('event-form').elements;

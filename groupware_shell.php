@@ -71,18 +71,27 @@ if (!function_exists('smw_render_shell_header')) {
         if (!smw_module_shown('erp') || !isset($conn) || !erp_menu_access($conn,$viewer,$isAdmin)) {
             $items = array_filter($items, static fn($item) => $item[0] !== 'erp');
         }
-        $menu = array_merge($items, [
-            ...(smw_module_shown('daily') ? [['history', 'task_history.php', 'fa-clock-rotate-left', '업무 기록']] : []),
-            ['profile', 'profile.php', 'fa-user-gear', '내 정보'],
-        ]);
+        $menu = array_values($items);
+        $available = array_column($items, 0);
+        if (in_array('daily', $available, true)) $menu[] = ['history', 'task_history.php', 'fa-clock-rotate-left', '업무 기록'];
+        if (in_array('approval', $available, true)) $menu[] = ['draft', 'approval_draft.php', 'fa-file-pen', '결재 작성'];
+        if (in_array('erp', $available, true)) $menu[] = ['monitor', 'erp.php?tab=monitor', 'fa-chart-line', 'ERP 경영 현황'];
+        $menu[] = ['profile', 'profile.php', 'fa-user-gear', '내 정보'];
         if ($isAdmin) {
             $menu[] = ['admin', 'admin.php', 'fa-gear', '관리 홈'];
             $menu[] = ['organization', 'organization_admin.php', 'fa-sitemap', '조직 관리'];
             $menu[] = ['forms', 'form_admin.php', 'fa-rectangle-list', '결재 양식'];
+            $menu[] = ['portal', 'admin.php?section=portal', 'fa-sliders', '포털 설정'];
             $menu[] = ['audit', 'audit_log.php', 'fa-shield-halved', '감사 로그'];
         }
         $menu[] = ['logout', 'logout.php', 'fa-arrow-right-from-bracket', '로그아웃'];
-        $current = $page === 'task_history.php' ? 'history' : $active;
+        $current = match (true) {
+            $page === 'task_history.php' => 'history',
+            $page === 'approval_draft.php' => 'draft',
+            $page === 'erp.php' && ($_GET['tab'] ?? '') === 'monitor' => 'monitor',
+            $section === 'portal' => 'portal',
+            default => $active,
+        };
         ?>
         <header class="gw-topbar">
             <div class="gw-topbar-inner">
@@ -112,9 +121,11 @@ if (!function_exists('smw_render_shell_header')) {
                     <summary><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M1 4h16M1 9h16M1 14h16" stroke="currentColor" stroke-width="1.8"/></svg>전체 메뉴</summary>
                     <nav aria-label="전체 메뉴">
                         <?php if ($nickname !== ''): ?><strong><?= smw_h($nickname) ?></strong><?php endif; ?>
+                        <input id="gwFind" type="search" placeholder="메뉴 찾기" aria-label="메뉴 이름으로 찾기" autocomplete="off" hidden>
                         <?php foreach ($menu as [$key, $href, $icon, $label]): ?>
                             <a href="<?= $href ?>"<?= $current === $key ? ' aria-current="page"' : '' ?>><i class="fa-solid <?= $icon ?>" aria-hidden="true"></i><?= $label ?></a>
                         <?php endforeach; ?>
+                        <p role="status" hidden>일치하는 메뉴가 없습니다.</p>
                     </nav>
                 </details>
             </div>
@@ -136,6 +147,49 @@ if (!function_exists('smw_render_shell_header')) {
         <script>
         (() => {
             const menu = document.querySelector('.gw-menu');
+            const navigation = document.querySelector('.gw-global-nav');
+            const active = navigation.querySelector('[aria-current]');
+            // Keep the current section visible without scrolling the page or stealing focus.
+            function revealActive() {
+                if (!active || navigation.scrollWidth <= navigation.clientWidth) return;
+                const bounds = navigation.getBoundingClientRect();
+                const link = active.getBoundingClientRect();
+                if (link.left < bounds.left || link.right > bounds.right) {
+                    navigation.scrollLeft += link.left - bounds.left + (link.width - bounds.width) / 2;
+                }
+            }
+            revealActive();
+            window.addEventListener('resize', revealActive);
+            const search = menu.querySelector('#gwFind');
+            const links = Array.from(menu.querySelectorAll('a'));
+            const empty = menu.querySelector('[role=status]');
+            const clean = value => value.toLowerCase().replace(/\s+/g, '');
+            function filterMenu() {
+                const term = clean(search.value);
+                for (const link of links) link.hidden = !clean(link.textContent).includes(term);
+                empty.hidden = links.some(link => !link.hidden);
+            }
+            search.hidden = false;
+            search.addEventListener('input', filterMenu);
+            search.addEventListener('keydown', event => {
+                if (event.isComposing) return;
+                if (event.key === 'ArrowDown' || event.key === 'Enter') {
+                    event.preventDefault();
+                    const matches = links.filter(link => !link.hidden);
+                    if (event.key === 'Enter' && matches.length === 1 && matches[0].getAttribute('href') !== 'logout.php') {
+                        matches[0].click();
+                    } else {
+                        matches[0]?.focus();
+                    }
+                }
+            });
+            menu.addEventListener('toggle', () => {
+                if (!menu.open) {
+                    search.value = '';
+                    filterMenu();
+                    menu.querySelector('nav').scrollTop = 0;
+                }
+            });
             const settings = document.querySelector('.gw-adminbar button');
             function expand(open) {
                 settings.setAttribute('aria-expanded',String(open));
@@ -149,6 +203,7 @@ if (!function_exists('smw_render_shell_header')) {
             document.addEventListener('click', dismiss);
             document.addEventListener('focusin', dismiss);
             document.addEventListener('keydown', event => {
+                if (event.isComposing) return;
                 if (settings?.getAttribute('aria-expanded') === 'true' && event.key === 'Escape') {
                     expand(false);
                     settings.focus();

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 ini_set('display_errors','0');
 date_default_timezone_set('Asia/Seoul');
 header('Cache-Control: no-store, private');
@@ -131,7 +131,7 @@ $asset = $tab==='docs' ? 'documents' : (in_array($tab,['access','partners','item
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= smw_h($tabs[$tab]??'사업 관리') ?> · ERP</title>
-<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=85">
 <link rel="stylesheet" href="assets/erp.css?v=82">
 <?php if ($asset): ?>
 <link rel="stylesheet" href="assets/erp-<?= $asset ?>.css?v=83">

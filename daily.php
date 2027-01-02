@@ -1,6 +1,6 @@
 <?php
 // 파일명: /smw/daily.php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 error_reporting(0); ini_set('display_errors', 0);
 include 'db_conn.php';
 
@@ -33,6 +33,11 @@ try {
     )");
 } catch (Exception $e) {}
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success'=>false,'msg'=>'요청 내용을 받지 못했습니다. 첨부 용량을 줄인 뒤 다시 저장해 주세요.']);
+    exit;
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     header('Content-Type: application/json; charset=utf-8');
     smw_verify_csrf();
@@ -250,7 +255,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $preference_stmt->bind_param('is', $user_id, $entry_mode);
             $preference_stmt->execute();
 
-            if (!empty($inserted_ids) && !empty($_FILES['attachments']['name'][0])) {
+            $received = empty($_FILES['attachments']['name'][0]) ? 0 : count($_FILES['attachments']['name']);
+            if (isset($_POST['expected_files']) && (int)$_POST['expected_files'] !== $received) {
+                throw new DomainException('선택한 첨부가 모두 도착하지 않아 저장을 취소했습니다. 파일 수와 용량을 줄여 주세요.');
+            }
+            if (!empty($inserted_ids) && $received) {
                 $upload_dir = 'uploads/tasks/';
                 if (!is_dir($upload_dir)) @mkdir($upload_dir, 0777, true);
                 $file_count = count($_FILES['attachments']['name']);
@@ -265,8 +274,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     ];
                     [$valid, $validationMessage, $ext] = smw_validate_upload($file);
                     if (!$valid) {
-                        $msg_text .= " 첨부파일 1개는 제외되었습니다: {$validationMessage}";
-                        continue;
+                        throw new DomainException($org_name . ' · ' . $validationMessage . ' 저장을 취소했습니다.');
                     }
                     $new_name = smw_safe_upload_name($ext);
                     $dest_path = $upload_dir . $new_name;
@@ -278,6 +286,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             $file_stmt->bind_param("issi", $tid, $org_name, $dest_path, $file_size);
                             $file_stmt->execute();
                         }
+                    } else {
+                        throw new DomainException('첨부를 저장할 수 없어 업무 저장을 취소했습니다. 관리자에게 폴더 권한과 용량을 확인해 달라고 요청하세요.');
                     }
                 }
             }
@@ -285,7 +295,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         } catch (Throwable $error) {
             $conn->rollback();
             foreach ($moved as $path) @unlink($path);
-            echo json_encode(['success' => false, 'msg' => '저장에 실패했습니다. 입력 내용과 DB 설치 상태를 확인해 주세요.']);
+            echo json_encode(['success' => false, 'msg' => $error instanceof DomainException ? $error->getMessage() : '저장에 실패했습니다. 입력 내용과 DB 설치 상태를 확인해 주세요.']);
             exit;
         }
         echo json_encode(array('success' => true, 'msg' => $msg_text));
@@ -301,7 +311,9 @@ if (!preg_match('/^([1-9][0-9]{3})-(\d{2})-(\d{2})$/D', $filter_date, $parts)
 }
 $date_condition = $filter_date ? "t.target_date='$filter_date'" : "t.target_date >= '$two_weeks_ago'";
 $my_tasks_query = "SELECT t.*, u.nickname AS target_name, u.position AS target_position,
-                          m.created_by, m.input_mode, (SELECT COUNT(*) FROM task_comments WHERE task_id = t.id) as comment_count
+                          m.created_by, m.input_mode,
+                          (SELECT COUNT(*) FROM attachments f WHERE f.reference_type='task' AND f.reference_id=t.id) AS file_count,
+                          (SELECT COUNT(*) FROM task_comments WHERE task_id = t.id) as comment_count
                    FROM report_tasks t
                    JOIN users u ON u.id=t.user_id
                    LEFT JOIN report_task_meta m ON m.task_id=t.id
@@ -330,9 +342,7 @@ foreach($my_tasks as &$t) {
 }
 unset($t);
 
-$attachments_map = array();
-$att_res = @$conn->query("SELECT * FROM attachments WHERE reference_type = 'task'");
-if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['reference_id']][] = $att; } }
+$edit_id = (int)($_GET['edit'] ?? 0);
 ?>
 <!DOCTYPE html>
 <html lang="ko">
@@ -341,7 +351,7 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link rel="stylesheet" href="https://uicdn.toast.com/editor/latest/toastui-editor.min.css" />
 <link rel="stylesheet" href="assets/daily-work.css?v=<?= substr(md5_file(__DIR__ . '/assets/daily-work.css'), 0, 12) ?>">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=85">
 <style>
     #toast { transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out; }
     .toast-show { opacity: 1; transform: translateY(0); }
@@ -368,13 +378,18 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
                 <div class="daily-section-heading">
                     <h2 id="form-title">새 업무 작성</h2>
                     <div class="daily-form-tools">
+                        <button type="button" id="editSeries" class="series-open" hidden>기간 관리</button>
                         <button type="button" onclick="openPresetLibrary()" class="daily-preset-button"><i class="fa-regular fa-folder-open" aria-hidden="true"></i>업무 묶음</button>
-                        <label class="flex items-center gap-2 cursor-pointer text-sm font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded hover:bg-indigo-100 transition">
+                        <label id="multiDayLabel" class="flex items-center gap-2 cursor-pointer text-sm font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded hover:bg-indigo-100 transition">
                             <input type="checkbox" id="multi_day_check" form="taskForm" onchange="toggleEndDate()" class="w-4 h-4 text-indigo-600"> 기간으로 등록
                         </label>
                     </div>
                 </div>
                 
+                <div id="entryContext" hidden>
+                    <span id="entryScope"></span>
+                    <button type="button" id="cancelEntry" onclick="resetForm()">작성 취소</button>
+                </div>
                 <form id="taskForm" onsubmit="submitForm(event)" enctype="multipart/form-data" class="space-y-4">
                     <input type="hidden" name="action" value="save"><input type="hidden" name="smw_csrf" value="<?= smw_h(smw_csrf_token()) ?>"><input type="hidden" id="task_id" name="task_id" value=""><input type="hidden" id="source_task_id" name="source_task_id" value=""><input type="hidden" id="result_content" name="result_content" value="">
 
@@ -495,7 +510,7 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
         <section class="daily-tasks" id="daily-tasks" aria-labelledby="daily-tasks-title" tabindex="-1">
             <div class="daily-section-heading">
                 <div>
-                    <h2 id="daily-tasks-title"><?= $filter_date ?: '최근 업무' ?> <span><?= count($my_tasks) ?>건</span></h2>
+                    <h2 id="daily-tasks-title"><?= $filter_date ?: '최근 업무' ?> <span id="recentCount" role="status"><?= count($my_tasks) ?>건</span></h2>
                     <?php if ($filter_date): ?>
                         <a href="daily.php#daily-tasks" class="daily-clear-filter">날짜 해제 · 최근 업무 보기</a>
                     <?php else: ?>
@@ -504,11 +519,18 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
                 </div>
                 <a href="#daily-entry" class="daily-return">작성으로 이동</a>
             </div>
+            <?php if ($my_tasks): ?>
+            <div class="recent-filter">
+                <input type="search" id="recentSearch" placeholder="업체명, 분류, 업무 요약 검색" aria-label="목록에서 업체명, 분류, 업무 요약 검색">
+                <button type="button" id="recentClear" disabled>검색 해제</button>
+            </div>
+            <?php endif; ?>
             <div class="daily-select-bar">
-                <label><input type="checkbox" id="select_all_tasks" onchange="toggleAllTasks(this.checked)"> 전체 선택</label>
-                <button type="button" id="bulkDeleteBtn" onclick="bulkDeleteTasks()" disabled>선택 <span id="bulkDeleteCount">0</span>건 삭제</button>
+                <label><input type="checkbox" id="select_all_tasks" onchange="toggleAllTasks(this.checked)" <?= !$my_tasks?'disabled':'' ?>> <span id="bulkScope">전체 선택</span></label>
+                <button type="button" id="bulkDeleteBtn" onclick="deleteTask()" disabled>선택 <span id="bulkDeleteCount">0</span>건 삭제</button>
             </div>
             <div class="daily-records">
+                <p class="daily-no-results" id="recentEmpty" hidden>검색 조건에 맞는 업무가 없습니다.</p>
                 <?php if(empty($my_tasks)): ?>
                     <p class="daily-no-results">등록한 업무가 없습니다. <a href="#daily-entry">새 업무 작성</a></p>
                 <?php endif; ?>
@@ -522,13 +544,14 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
                 ?>
                     <h3><time datetime="<?= smw_h($current_date) ?>"><?= smw_h($current_date) ?> (<?= $date_day ?>)</time></h3>
                     <?php endif; ?>
-                    <article class="daily-record">
+                    <article class="daily-record" data-task="<?= (int)$t['id'] ?>">
                         <label class="daily-record-info">
                             <input type="checkbox" class="task-select" value="<?= (int)$t['id'] ?>" onchange="updateBulkSelection()">
                             <span>
                                 <small><?= smw_h($t['task_category']) ?> · <?= smw_h($t['target_name']) ?> <?= smw_h($t['target_position']) ?></small>
                                 <strong><?= smw_h($t['company_name']) ?></strong>
                                 <span><?= smw_h($t['plan_content']) ?></span>
+                                <?php if ($t['file_count']): ?><small class="daily-file-count">첨부 <?= (int)$t['file_count'] ?>개</small><?php endif; ?>
                             </span>
                         </label>
                         <div class="daily-action-panel">
@@ -615,6 +638,15 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
                 el.setAttribute('lang', 'ko');
             });
             restoreEntryPreference();
+            const editId = <?= $edit_id ?>;
+            if (editId > 0) {
+                const target = document.querySelector('.is-edit[data-id="' + editId + '"]');
+                if (target) editTask(target);
+                else showToast('수정할 기록이 없습니다. 업무 기록에서 다시 선택해 주세요.');
+                const url = new URL(location.href);
+                url.searchParams.delete('edit');
+                history.replaceState(null, '', url);
+            }
         }, 120);
 
         function setEntryMode(mode, persist = true) {
@@ -624,9 +656,8 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
             const company = document.getElementById('company_name');
             const marker = ['현장일지','요일별일지'].includes(company.value.replace(/\s/g, ''));
             const hint = document.getElementById('fieldEditHint');
-            hint.classList.toggle('hidden', !fieldEdit);
-            hint.textContent = fieldEdit ? '선택한 하루만 수정합니다. 기존 첨부와 댓글은 유지됩니다.' +
-                (marker ? '' : ' 저장할 때 업체명을 본문 첫 줄에 넣고 주간 보고서에 현장 일지로 표시합니다.') : '';
+            hint.classList.toggle('hidden', !fieldEdit || marker);
+            hint.textContent = fieldEdit && !marker ? '저장할 때 업체명을 본문 첫 줄에 넣고 주간 보고서에 현장 일지로 표시합니다.' : '';
             document.getElementById('selfModeHint').textContent = editing ? '프로젝트별 업무' : '모든 날짜에 같은 내용';
             document.getElementById('teamModeHint').textContent = editing ? '작업자별 내용 입력' : '요일마다 다른 내용';
             document.getElementById('employeePickerToolbar').classList.toggle('hidden', !fieldEdit);
@@ -775,7 +806,7 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
             const item = presetItems.find(entry => Number(entry.id) === Number(id));
             if (!item) return;
             const payload = item.payload || {};
-            resetForm();
+            if (!resetForm()) return;
             const modeInput = document.querySelector(`input[name="entry_mode"][value="${payload.entry_mode === 'team' ? 'team' : 'self'}"]`);
             if (modeInput && !modeInput.disabled) modeInput.checked = true;
             document.querySelectorAll('input[name="target_user_ids[]"]').forEach(input => { input.checked = (payload.worker_ids || []).map(Number).includes(Number(input.value)); });
@@ -788,6 +819,7 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
             editor.setHTML(payload.result_content || '');
             setEntryMode(modeInput?.value || 'self'); toggleWeekdayEntry(); updateEmployeeSelection();
             currentPresetId = Number(item.id); document.getElementById('presetName').value = item.preset_name; document.getElementById('savePresetBtn').innerHTML = '<i class="fa-solid fa-rotate mr-1"></i>현재 내용으로 갱신'; document.getElementById('newPresetBtn').classList.remove('hidden');
+            entryDirty = true;
             closePresetLibrary(); showToast('업무 묶음을 불러왔습니다. 날짜를 확인한 뒤 등록하세요.');
         }
 
@@ -982,10 +1014,28 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
             showToast('앞 날짜의 업무 구분과 상세 내용을 가져왔습니다.');
         }
 
-        function showToast(msg) { const toast = document.getElementById('toast'); document.getElementById('toast-msg').innerText = msg; toast.classList.replace('toast-hide', 'toast-show'); setTimeout(() => { toast.classList.replace('toast-show', 'toast-hide'); }, 2000); }
+        let toastTimeout;
+        function showToast(msg) {
+            clearTimeout(toastTimeout);
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.replace('toast-hide','toast-show');
+            toastTimeout = setTimeout(() => toast.classList.replace('toast-show','toast-hide'), 4500);
+        }
+        async function postTask(body) {
+            const response = await fetch('daily.php',{method:'POST',body});
+            if (response.redirected || [401,419].includes(response.status)) {
+                return {success:false,msg:'로그인이 만료되었습니다. 작성 내용을 복사한 후 다시 로그인해 주세요.'};
+            }
+            if (!response.headers.get('content-type')?.includes('application/json')) {
+                throw Error('서버 응답을 확인하지 못했습니다. 다시 시도하기 전에 업무 기록을 확인해 주세요.');
+            }
+            return response.json();
+        }
+
         async function submitForm(e) {
             e.preventDefault();
-            if (submitBtn.disabled) return;
+            if (submitBtn.disabled || deleting) return;
             const errorBox = document.getElementById('entryError');
             errorBox.textContent = '';
             if (!e.target.reportValidity()) return;
@@ -1012,7 +1062,9 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
             submitBtn.disabled = true;
             submitBtn.textContent = '저장 중…';
             try {
-                const res = await fetch('daily.php', { method: 'POST', body: new FormData(e.target) }).then(r => r.json());
+                const data = new FormData(e.target);
+                data.append('expected_files',String(document.getElementById('taskAttachments').files.length));
+                const res = await postTask(data);
                 if (res.success) {
                     saveEntryPreference();
                     showToast(res.msg);
@@ -1035,7 +1087,37 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
             entry.scrollIntoView({ block: 'start' });
         }
 
-        function editTask(btn) { 
+        const entryForm = document.getElementById('taskForm');
+        let entryDirty = false;
+        entryForm.addEventListener('input', () => { entryDirty = true; });
+        function isTaskEntryDirty() {
+            return entryDirty || document.getElementById('taskAttachments').files.length > 0;
+        }
+        function changeEntry(btn, mode) {
+            if (submitBtn.disabled) return false;
+            if (isTaskEntryDirty() && !confirm('작성 중인 내용과 새로 선택한 첨부를 지우고 다른 업무를 열까요?')) return false;
+            entryDirty = false;
+            entryForm.reset();
+            document.getElementById('taskAttachments').value = '';
+            document.getElementById('excludedDateOptions').replaceChildren();
+            startNewPreset();
+            const edit = mode === 'edit';
+            const series = document.getElementById('editSeries');
+            series.hidden = !edit || !btn.closest('.daily-record').querySelector('[data-series-id]');
+            if (series.hidden) delete series.dataset.seriesId;
+            else series.dataset.seriesId = btn.dataset.id;
+            document.getElementById('multiDayLabel').hidden = edit;
+            document.getElementById('entryContext').hidden = false;
+            document.getElementById('entryScope').textContent = edit
+                ? btn.dataset.date + '의 업무 1건만 수정합니다. 기존 댓글과 첨부는 유지됩니다.'
+                : mode === 'copy' ? '오늘 날짜로 복사합니다. 기존 댓글과 별도 첨부는 복사하지 않습니다.'
+                : '새 종료일을 선택하세요. 이미 같은 업무가 있는 날짜는 건너뜁니다.';
+            document.getElementById('cancelEntry').textContent = edit ? '수정 취소' : '작성 취소';
+            return true;
+        }
+
+        function editTask(btn) {
+            if (!changeEntry(btn,'edit')) return;
             document.getElementById('task_id').value = btn.getAttribute('data-id'); 
             document.getElementById('source_task_id').value = '';
             document.getElementById('target_date').value = btn.getAttribute('data-date'); 
@@ -1051,6 +1133,7 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
         }
 
         function copyTask(btn) {
+            if (!changeEntry(btn,'copy')) return;
             document.getElementById('task_id').value = '';
             const selfMode = document.querySelector('input[name="entry_mode"][value="self"]'); if (selfMode) { selfMode.checked = true; setEntryMode('self', false); }
             document.getElementById('source_task_id').value = '';
@@ -1066,6 +1149,7 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
         }
         
         function extendTask(btn) {
+            if (!changeEntry(btn,'extend')) return;
             document.getElementById('task_id').value = '';
             const selfMode = document.querySelector('input[name="entry_mode"][value="self"]'); if (selfMode) { selfMode.checked = true; setEntryMode('self', false); }
             document.getElementById('source_task_id').value = btn.getAttribute('data-id');
@@ -1083,40 +1167,88 @@ if($att_res) { while($att = $att_res->fetch_assoc()) { $attachments_map[$att['re
             formTitle.textContent = '업무 기간 연장'; submitBtn.textContent = '비어 있는 날짜만 연장'; submitBtn.classList.replace('bg-emerald-600', 'bg-blue-600'); focusTaskEntry(); showToast('기존 상세 내용이 포함됩니다. 새 종료일과 제외 날짜를 선택하세요.');
         }
         
-        function resetForm() { 
+        function resetForm() {
+            if (submitBtn.disabled || (isTaskEntryDirty() && !confirm('작성 중인 내용과 새로 선택한 첨부를 지우고 초기화할까요?'))) return false;
+            entryDirty = false;
+            document.getElementById('entryContext').hidden = true;
+            document.getElementById('multiDayLabel').hidden = false;
+            document.getElementById('editSeries').hidden = true;
+            delete document.getElementById('editSeries').dataset.seriesId;
             const currentDate = document.getElementById('target_date').value; document.getElementById('taskForm').reset(); document.getElementById('task_id').value = ''; document.getElementById('source_task_id').value = ''; document.getElementById('target_date').value = currentDate; document.getElementById('task_category').value = '일반업무'; document.getElementById('multi_day_check').disabled = false; toggleEndDate(); toggleWeekdayEntry();
             editor.setHTML('', false); formTitle.textContent = '새 업무 작성'; submitBtn.textContent = '업무 등록'; submitBtn.classList.replace('bg-emerald-600', 'bg-blue-600'); closeSpellcheck(); startNewPreset(); restoreEntryPreference();
+            return true;
         }
         
-        async function deleteTask(id) { if(!confirm('이 업무 1건과 댓글·첨부를 삭제할까요? 되돌릴 수 없습니다.')) return; const fd = new FormData(); fd.append('action', 'delete'); fd.append('task_id', id); fd.append('smw_csrf', csrfToken); const res = await fetch('daily.php', { method: 'POST', body: fd }).then(r => r.json()); showToast(res.msg); if(res.success) setTimeout(() => { location.reload(); }, 700); }
+        const recent = document.getElementById('recentSearch');
+        const recentClear = document.getElementById('recentClear');
+        const records = Array.from(document.querySelectorAll('.daily-record'), row => ({
+            row, box: row.querySelector('.task-select'),
+            text: row.querySelector('.daily-record-info').textContent.toLowerCase().replace(/\s+/g, '')
+        }));
+        const visibleRecords = () => records.filter(record => !record.row.hidden);
 
-        function selectedTaskIds() { return Array.from(document.querySelectorAll('.task-select:checked')).map(item => item.value); }
+        function filterRecords() {
+            const term = recent.value.trim().toLowerCase().replace(/\s+/g, '');
+            let hits = 0;
+            for (const {row,box,text} of records) {
+                row.hidden = !text.includes(term);
+                if (row.hidden) box.checked = false;
+                else hits++;
+            }
+            for (const heading of document.querySelectorAll('.daily-records h3')) {
+                let next = heading.nextElementSibling;
+                while (next?.matches('article[hidden]')) next = next.nextElementSibling;
+                heading.hidden = !next?.matches('article');
+            }
+            document.getElementById('recentCount').textContent = term ? hits+' / '+records.length+'건' : hits+'건';
+            document.getElementById('recentEmpty').hidden = hits > 0;
+            document.getElementById('bulkScope').textContent = term ? '검색 결과 선택' : '전체 선택';
+            recentClear.disabled = !recent.value;
+            document.querySelector('.daily-records').scrollTop = 0;
+            updateBulkSelection();
+        }
+        if (recent) {
+            recent.addEventListener('input',filterRecords);
+            recentClear.onclick = () => { recent.value = ''; filterRecords(); recent.focus(); };
+        }
 
+        function selectedTaskIds() { return visibleRecords().filter(item => item.box.checked).map(item => item.box.value); }
         function updateBulkSelection() {
             const count = selectedTaskIds().length;
-            const total = document.querySelectorAll('.task-select').length;
+            const total = visibleRecords().length;
             const selectAll = document.getElementById('select_all_tasks');
+            selectAll.disabled = total === 0;
             selectAll.checked = total > 0 && count === total;
             selectAll.indeterminate = count > 0 && count < total;
             document.getElementById('bulkDeleteCount').textContent = count;
             document.getElementById('bulkDeleteBtn').disabled = count === 0;
         }
-
         function toggleAllTasks(checked) {
-            document.querySelectorAll('.task-select').forEach(item => item.checked = checked);
+            visibleRecords().forEach(item => item.box.checked = checked);
             updateBulkSelection();
         }
 
-        async function bulkDeleteTasks() {
-            const ids = selectedTaskIds();
-            if (!ids.length || !confirm(`선택한 ${ids.length}개 업무를 삭제하시겠습니까?`)) return;
+        let deleting = false;
+        async function deleteTask(id) {
+            const ids = id ? [id] : selectedTaskIds();
+            if (deleting || !ids.length || submitBtn.disabled) return;
+            const record = id ? document.querySelector('.daily-record[data-task="' + id + '"] .is-edit') : null;
+            const scope = record ? record.dataset.date + ' · ' + record.dataset.plan + ' 1건' : '선택한 업무 ' + ids.length + '건';
+            if (!confirm(scope + '과 해당 댓글·첨부를 삭제할까요? 되돌릴 수 없습니다.' +
+                (isTaskEntryDirty() ? '\n작성 중인 변경 사항도 사라집니다.' : ''))) return;
             const fd = new FormData();
-            fd.append('action', 'bulk_delete');
+            fd.append('action', id ? 'delete' : 'bulk_delete');
             fd.append('smw_csrf', csrfToken);
-            ids.forEach(id => fd.append('task_ids[]', id));
-            const res = await fetch('daily.php', { method: 'POST', body: fd }).then(r => r.json());
-            showToast(res.msg);
-            if (res.success) setTimeout(() => location.reload(), 700);
+            ids.forEach(value => fd.append(id ? 'task_id' : 'task_ids[]', value));
+            deleting = true;
+            try {
+                const result = await postTask(fd);
+                showToast(result.msg);
+                if (result.success) { setTimeout(() => location.reload(),700); return; }
+            } catch (error) {
+                showToast(error.message);
+            }
+            deleting = false;
         }
 
         function spellingDocument() {

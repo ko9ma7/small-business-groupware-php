@@ -1,6 +1,6 @@
 <?php
 // 파일명: /smw/export_excel.php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 include 'db_conn.php';
 if (!isset($_SESSION['uid'])) { header("Location: login.php"); exit; }
 require_once 'smw_extensions.php';

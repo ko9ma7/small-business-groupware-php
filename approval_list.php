@@ -1,6 +1,6 @@
 <?php
 // 파일명: /smw/approval_list.php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 error_reporting(0); ini_set('display_errors', 0);
 include 'db_conn.php';
 if (!isset($_SESSION['uid'])) { header("Location: login.php"); exit; }
@@ -68,7 +68,7 @@ function getStatusBadge($status) {
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>전자결재 보관함</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=85">
 <link rel="stylesheet" href="assets/approval-inbox.css?v=84">
 </head>
 <body class="gw-body min-h-screen pb-10">

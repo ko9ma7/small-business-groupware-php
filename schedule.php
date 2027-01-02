@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 if (!isset($_SESSION['uid'])) { header('Location: login.php'); exit; }
 require_once __DIR__ . '/groupware_shell.php';
 require_once __DIR__ . '/schedule_helpers.php';
@@ -29,9 +29,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$today = date('Y-m-d');
+$today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Seoul')))->format('Y-m-d');
 $month = (string)($_GET['month'] ?? '');
-if (!smw_schedule_date($month . '-01')) $month = date('Y-m');
+if (!smw_schedule_date($month . '-01')) $month = substr($today, 0, 7);
 $first = new DateTimeImmutable($month . '-01');
 $start = $first->format('Y-m-d');
 $end = $first->format('Y-m-t');
@@ -67,7 +67,7 @@ $defaultCompany = $companies ? array_key_first($companies) : 0;
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>사내 일정</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=85">
 <link rel="stylesheet" href="assets/schedule.css">
 </head>
 <body class="gw-body">
@@ -97,14 +97,14 @@ $defaultCompany = $companies ? array_key_first($companies) : 0;
         </section>
         <section aria-label="일정 목록">
             <header>
-                <h2 id="event-count" aria-live="polite">월 전체 <?= count($events) ?>건</h2>
+                <h2 id="event-count" tabindex="-1" aria-live="polite">월 전체 <?= count($events) ?>건</h2>
                 <button id="clear-day" type="button" hidden>날짜 해제</button>
                 <select id="scope-filter" aria-label="공개 범위로 일정 찾기">
                     <option value="">모든 일정</option><option value="0">전사 공통</option>
                     <?php foreach ($companies as $id => $company): ?>
                         <option value="<?= (int)$id ?>"><?= smw_h($company['name']) ?></option>
                     <?php endforeach; ?>
-                    <option value="private">내 승인 휴가</option>
+                    <?php if (smw_module_enabled('approval')): ?><option value="private">내 승인 휴가</option><?php endif; ?>
                 </select>
             </header>
             <?php foreach ($events as $event):
@@ -161,6 +161,6 @@ $defaultCompany = $companies ? array_key_first($companies) : 0;
         </form>
     </dialog>
 </main>
-<script src="assets/schedule.js"></script>
+<script src="assets/schedule.js?v=85"></script>
 </body>
 </html>

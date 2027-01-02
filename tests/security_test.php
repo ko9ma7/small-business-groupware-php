@@ -16,7 +16,13 @@ assert_same(smw_password_error('safePass9'), '', '유효한 비밀번호');
 $_SESSION = [];
 $csrfToken = smw_csrf_token();
 assert_same(strlen($csrfToken), 48, 'CSRF 토큰 길이');
+assert_same(smw_valid_csrf(), false, 'CSRF 미전송');
+foreach (['', 'expired', ['unexpected'], null] as $badToken) {
+    $_POST['smw_csrf'] = $badToken;
+    assert_same(smw_valid_csrf(), false, '만료 또는 잘못된 요청 차단');
+}
 $_POST['smw_csrf'] = $csrfToken;
+assert_same(smw_valid_csrf(), true, '올바른 CSRF');
 smw_verify_csrf();
 
 $now = 1_700_000_000;
@@ -58,14 +64,19 @@ assert_same(strpos($presetApi, 'smw_verify_csrf();') !== false, true, '업무 �
 assert_same(substr_count($presetApi, 'user_id=?') >= 3, true, '업무 묶음 사용자 소유권 제한');
 assert_same(strpos($presetApi, 'DELETE FROM report_entry_presets') !== false, false, '업무 묶음 영구 삭제 차단');
 assert_same(strpos($presetApi, 'deleted_at=NOW()') !== false, true, '업무 묶음 휴지통 이동');
-foreach (['approval_draft.php', 'board.php', 'daily.php', 'index.php'] as $uploadCaller) {
+foreach (['board.php'=>'board', 'daily.php'=>'daily', 'assets/approval-files.js'=>'approval'] as $uploadCaller=>$module) {
     $source = file_get_contents(__DIR__ . '/../' . $uploadCaller);
+    $calls = substr_count($source, "fetch('upload_image.php");
+    assert_same($calls > 0, true, "$uploadCaller 이미지 업로드 요청");
+    assert_same(substr_count($source, "fetch('upload_image.php?source=$module'"), $calls, "$uploadCaller 업로드 메뉴");
     assert_same(
-        substr_count($source, "fetch('upload_image.php'")
-            === preg_match_all("/fd\\.append\\('file', blob\\);\\s*fd\\.append\\('smw_csrf'/", $source),
-        true,
+        preg_match_all("~(fd|data)\.append\('file',\s*(?:blob|file)\);\s*\\1\.append\('smw_csrf'~", $source),
+        $calls,
         "$uploadCaller 이미지 업로드 CSRF 토큰"
     );
 }
+$comments = file_get_contents(__DIR__.'/../assets/weekly-comments.js');
+assert_same(str_contains($comments, "data.set('smw_csrf', dialog.dataset.csrf)"), true, '코멘트 요청 CSRF 토큰');
+assert_same(str_contains($comments, "post('upload_image.php', {file})"), true, '코멘트 이미지 업로드 공통 요청');
 
 echo "security checks passed\n";

@@ -1,6 +1,6 @@
 <?php
 // 파일명: /smw/task_history.php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 include 'db_conn.php';
 if (!isset($_SESSION['uid'])) { header("Location: login.php"); exit; }
 require_once 'smw_extensions.php';
@@ -13,31 +13,34 @@ $search_month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', (string)($_GET['month']
     ? (string)$_GET['month']
     : date('Y-m');
 $keyword = trim((string)($_GET['keyword'] ?? ''));
-$search_keyword = $conn->real_escape_string($keyword);
-$month_start = $search_month . '-01';
-$month_end = date('Y-m-t', strtotime($month_start));
-
-$where_clause = "r.user_id = $uid
-    AND (
-        DATE_FORMAT(r.target_date, '%Y-%m') = '$search_month'
-        OR (m.period_start <= '$month_end' AND m.period_end >= '$month_start')
-    )";
-if ($search_keyword !== '') {
-    $where_clause .= " AND (r.company_name LIKE '%$search_keyword%' OR r.plan_content LIKE '%$search_keyword%' OR r.result_content LIKE '%$search_keyword%')";
+$month = new DateTimeImmutable($search_month . '-01');
+$month_start = $month->format('Y-m-d');
+$month_end = $month->format('Y-m-t');
+$with_files = isset($_GET['files']);
+$month_link = static fn(string $value) => '?' . http_build_query([
+    'month'=>$value,'keyword'=>$keyword,'files'=>$with_files ? 1 : null,
+]);
+$files_filter = $with_files
+    ? " AND EXISTS (SELECT 1 FROM attachments a WHERE a.reference_type='task' AND a.reference_id=r.id)" : '';
+$search = $keyword !== '' ? " AND (r.company_name LIKE ? ESCAPE '!' OR r.plan_content LIKE ? ESCAPE '!' OR r.result_content LIKE ? ESCAPE '!')" : '';
+$stmt = $conn->prepare("SELECT r.*, m.input_mode, m.period_start, m.period_end
+    FROM report_tasks r LEFT JOIN report_task_meta m ON m.task_id = r.id
+    WHERE r.user_id=? AND (r.target_date BETWEEN ? AND ? OR (m.period_start <= ? AND m.period_end >= ?))
+    $files_filter $search ORDER BY r.target_date DESC, r.id DESC");
+if ($keyword !== '') {
+    $term = '%' . strtr($keyword,['!'=>'!!','%'=>'!%','_'=>'!_']) . '%';
+    $stmt->bind_param('isssssss',$uid,$month_start,$month_end,$month_end,$month_start,$term,$term,$term);
+} else {
+    $stmt->bind_param('issss',$uid,$month_start,$month_end,$month_end,$month_start);
 }
-
-$history_query = "SELECT r.*, m.input_mode, m.period_start, m.period_end
-                  FROM report_tasks r
-                  LEFT JOIN report_task_meta m ON m.task_id = r.id
-                  WHERE $where_clause
-                  ORDER BY r.target_date DESC, r.id DESC";
-$history_data = $conn->query($history_query)->fetch_all(MYSQLI_ASSOC);
-
-// 첨부파일 매핑
+$stmt->execute();
+$history_data = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $attachments_map = [];
-$att_res = $conn->query("SELECT * FROM attachments WHERE reference_type = 'task'");
-while($att = $att_res->fetch_assoc()) {
-    $attachments_map[$att['reference_id']][] = $att;
+if ($history_data) {
+    $task_ids = implode(',', array_map('intval',array_column($history_data,'id')));
+    $att_res = $conn->query("SELECT reference_id,original_name,file_path FROM attachments
+        WHERE reference_type = 'task' AND reference_id IN ($task_ids) ORDER BY id");
+    while ($att = $att_res->fetch_assoc()) $attachments_map[$att['reference_id']][] = $att;
 }
 ?>
 <!DOCTYPE html>
@@ -45,40 +48,50 @@ while($att = $att_res->fetch_assoc()) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>과거 업무 이력 보관함</title>
+<title>업무 기록</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
-<link rel="stylesheet" href="assets/history.css?v=84">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=85">
+<link rel="stylesheet" href="assets/history.css?v=85">
 </head>
 <body class="gw-body min-h-screen pb-10">
 
-    <?php smw_render_shell_header('daily', '과거 업무 이력'); ?>
+    <?php smw_render_shell_header('daily', '업무 기록'); ?>
 
     <main class="history max-w-6xl mx-auto mt-8 px-4">
         <header><h1>업무 기록 <span><?= count($history_data) ?>건</span></h1><a class="gw-btn" href="daily.php">일일 업무로 돌아가기</a></header>
         
-        <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 mb-6 flex flex-col sm:flex-row gap-4 items-end">
-            <form method="GET" class="w-full flex flex-col sm:flex-row gap-4 items-end">
+        <div class="history-filters">
+            <form method="get" role="search" aria-label="내 업무 기록 검색">
                 <div>
-                    <label for="history-month" class="block text-sm font-bold text-gray-700 mb-1">조회 월</label>
-                    <input id="history-month" type="month" required name="month" value="<?= $search_month ?>" class="p-2 border rounded focus:ring-2 focus:ring-blue-500">
+                    <label for="history-month">조회 월</label>
+                    <nav class="history-month" aria-label="조회 월 이동">
+                        <a href="<?= smw_h($month_link($month->modify('-1 month')->format('Y-m'))) ?>" aria-label="이전 달" title="이전 달">‹</a>
+                        <input id="history-month" type="month" required name="month" value="<?= smw_h($search_month) ?>">
+                        <a href="<?= smw_h($month_link($month->modify('+1 month')->format('Y-m'))) ?>" aria-label="다음 달" title="다음 달">›</a>
+                        <a href="<?= smw_h($month_link(date('Y-m'))) ?>">이번 달</a>
+                    </nav>
                 </div>
-                <div class="flex-grow">
-                    <label for="history-query" class="block text-sm font-bold text-gray-700 mb-1">프로젝트명 또는 업무 내용</label>
-                    <input id="history-query" type="search" name="keyword" value="<?= smw_h($keyword) ?>" placeholder="검색어 입력..." class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500">
+                <div class="history-query">
+                    <label for="history-query">프로젝트 · 업체 · 업무 내용</label>
+                    <input id="history-query" type="search" name="keyword" value="<?= smw_h($keyword) ?>" placeholder="검색어 입력">
                 </div>
-                <button type="submit" class="bg-slate-800 text-white font-bold px-6 py-2 rounded shadow hover:bg-slate-900 h-[42px]"><i class="fa-solid fa-magnifying-glass mr-1"></i> 조회</button>
+                <label class="history-files"><input type="checkbox" name="files" value="1" <?= $with_files?'checked':'' ?>> 첨부만</label>
+                <button type="submit" class="gw-btn gw-primary">조회</button>
+                <?php if ($keyword !== '' || $with_files): ?><a class="history-clear" href="?month=<?= smw_h($search_month) ?>">필터 해제</a><?php endif; ?>
             </form>
         </div>
 
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <div class="history-results">
             <table class="w-full text-sm text-left text-gray-600">
                 <thead class="text-xs text-gray-700 uppercase bg-gray-100 border-b">
                     <tr><th class="px-4 py-3 w-28">일자</th><th class="px-4 py-3 w-20 text-center">구분</th><th class="px-4 py-3 w-40">프로젝트명</th><th class="px-4 py-3">업무 요약 및 상세 내용</th></tr>
                 </thead>
                 <tbody>
                     <?php if(empty($history_data)): ?>
-                        <tr><td colspan="4" class="text-center py-12 text-gray-400 font-bold"><i class="fa-regular fa-folder-open text-2xl mb-2 block"></i>해당 월에 등록된 데이터가 없습니다.</td></tr>
+                        <tr><td colspan="4">
+                            <?php if ($keyword !== '' || $with_files): ?>검색 조건에 맞는 기록이 없습니다. <a href="?month=<?= smw_h($search_month) ?>">이달 전체 보기</a>
+                            <?php else: ?><?= $month->format('Y년 n월') ?>에 등록한 업무가 없습니다. <a href="daily.php">업무 작성</a><?php endif; ?>
+                        </td></tr>
                     <?php else: ?>
                         <?php foreach($history_data as $row): ?>
                         <tr class="border-b hover:bg-gray-50 transition">
@@ -93,19 +106,22 @@ while($att = $att_res->fetch_assoc()) {
                             <td class="px-4 py-3 text-center">
                                 <?= $row['task_type'] === 'plan' ? '<span class="text-amber-600 bg-amber-100 px-2 py-0.5 rounded text-[11px] font-bold">계획</span>' : '<span class="text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded text-[11px] font-bold">실적</span>' ?>
                             </td>
-                            <td class="px-4 py-3 font-bold text-blue-800">[<?= htmlspecialchars($row['company_name']) ?>]</td>
+                            <td class="px-4 py-3 font-bold text-blue-800"><?= smw_h($row['company_name']) ?></td>
                             <td class="px-4 py-4">
                                 <div class="font-bold text-gray-800 text-base mb-1"><?= htmlspecialchars($row['plan_content']) ?></div>
-                                <?php if (in_array($row['input_mode'] ?? 'classic', ['classic','daily'], true)): ?>
-                                    <button type="button" class="series-open" data-series-id="<?= (int)$row['id'] ?>">기간 관리</button>
-                                <?php endif; ?>
+                                <div class="history-actions">
+                                    <a href="daily.php?date=<?= smw_h($row['target_date']) ?>&amp;edit=<?= (int)$row['id'] ?>#daily-entry" aria-label="<?= smw_h($row['plan_content']) ?> 수정">수정</a>
+                                    <?php if (in_array($row['input_mode'] ?? 'classic', ['classic','daily'], true)): ?>
+                                        <button type="button" class="series-open" data-series-id="<?= (int)$row['id'] ?>">기간 관리</button>
+                                    <?php endif; ?>
+                                </div>
                                 <?php if(!empty($row['result_content'])): ?>
-                                    <div class="text-sm text-gray-600 bg-gray-50 p-3 rounded border border-gray-100 mt-2 leading-relaxed">
+                                    <div class="history-detail">
                                         <?= $row['result_content'] ?> </div>
                                 <?php endif; ?>
                                 
                                 <?php if(!empty($attachments_map[$row['id']])): ?>
-                                    <div class="mt-3 flex flex-wrap gap-2">
+                                    <div class="history-attachments">
                                         <?php foreach($attachments_map[$row['id']] as $att): ?>
                                             <a href="<?= smw_h($att['file_path']) ?>" target="_blank" rel="noopener" class="bg-indigo-50 text-indigo-600 px-2 py-1 rounded text-xs font-bold border border-indigo-200 hover:bg-indigo-100"><i class="fa-solid fa-download mr-1"></i> <?= htmlspecialchars($att['original_name']) ?></a>
                                         <?php endforeach; ?>

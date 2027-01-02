@@ -6,7 +6,7 @@
     const messages = root.querySelector('#messages');
     const older = root.querySelector('#older');
     const bottom = root.querySelector('#bottom');
-    const form = root.querySelector('form');
+    const form = root.querySelector('#compose');
     const picker = root.querySelector('#attachment');
     const status = root.querySelector('#status');
     const seen = new Set();
@@ -33,8 +33,10 @@
             });
             if (response.status === 419) throw new Error('요청이 만료되었습니다. 새로고침해 주세요.');
             if (response.status === 413) throw new Error('업로드 한도를 넘었습니다. OneDrive 링크로 공유하세요.');
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error);
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !Object.keys(data).length) {
+                throw new Error(data.error || (response.status === 403 ? '로그인 상태와 사용 권한을 확인해 주세요.' : '대화에 연결할 수 없습니다. 다시 시도해 주세요.'));
+            }
             return data;
         } finally {
             clearTimeout(timeout);
@@ -51,6 +53,7 @@
         }
         const count = Object.values(unread).reduce((a, b) => a + b, 0);
         const badge = document.querySelector('#gwUnread');
+        if (!badge) return;
         badge.hidden = !count;
         badge.textContent = count > 99 ? '99+' : count;
         badge.setAttribute('aria-label', '안 읽은 메시지 ' + count + '건');
@@ -109,7 +112,7 @@
         el.append(download);
     }
 
-    function bubble(row) {
+    function bubble(row, trackRead = true) {
         const article = document.createElement('article');
         article.dataset.id = row.id;
         const mine = Number(row.mine);
@@ -120,7 +123,7 @@
         const time = document.createElement('time');
         time.textContent = (mine ? '나 · ' : '상대 · ') + row.sent_at.slice(0, 16);
         article.append(body, time);
-        if (!mine && !row.read_at) {
+        if (trackRead && !mine && !row.read_at) {
             article.dataset.unread = '1';
             observer.observe(article);
         }
@@ -146,7 +149,7 @@
             if (!thread) return;
             const height = thread.scrollHeight;
             const nearBottom = height - thread.scrollTop - thread.clientHeight < 80;
-            const rows = data.messages.map(bubble);
+            const rows = data.messages.map(row => bubble(row));
             if (previous || cursor === '0') older.hidden = !data.more;
             if (previous) {
                 messages.prepend(...rows);
@@ -168,6 +171,45 @@
     }
 
     if (form) {
+        const archive = root.querySelector('#msgArchive');
+        const query = root.querySelector('#msgQuery');
+        const summary = root.querySelector('#msgSummary');
+        const hits = root.querySelector('#msgHits');
+        const more = root.querySelector('#msgMore');
+        let serial = 0, criteria;
+        async function search(previous = false) {
+            const ticket = ++serial;
+            if (!previous) {
+                criteria = { kind: query.elements.kind.value, term: query.elements.term.value.trim() };
+                hits.replaceChildren();
+                more.hidden = true;
+            }
+            more.disabled = true;
+            summary.textContent = '대화를 검색하고 있습니다.';
+            try {
+                const data = await request('search', { ...criteria, cursor: hits.lastElementChild?.dataset.id || 0 });
+                if (ticket !== serial) return;
+                hits.append(...data.messages.map(row => bubble(row, false)));
+                const count = hits.childElementCount;
+                summary.textContent = count ? '최신순 · ' + count + '건 표시' : '조건에 맞는 메시지가 없습니다.';
+                more.hidden = !data.more;
+                if (!previous) hits.parentElement.scrollTop = 0;
+            } catch (error) {
+                if (ticket === serial) summary.textContent = error.constructor === Error ? error.message : '검색하지 못했습니다. 다시 시도해 주세요.';
+            } finally {
+                if (ticket === serial) more.disabled = false;
+            }
+        }
+        root.querySelector('#msgFind').onclick = () => {
+            archive.showModal();
+            search();
+        };
+        root.querySelector('#msgClose').onclick = () => archive.close();
+        archive.onclose = () => { serial++; hits.replaceChildren(); };
+        query.onsubmit = event => { event.preventDefault(); search(); };
+        query.elements.kind.onchange = () => search();
+        more.onclick = () => search(true);
+
         older.onclick = () => sync(true);
         bottom.onclick = goBottom;
         thread.onscroll = () => {

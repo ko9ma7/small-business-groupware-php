@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 header('Cache-Control: private, no-store');
 if (empty($_SESSION['uid'])) { header('Location: login.php'); exit; }
 require_once __DIR__ . '/groupware_shell.php';
@@ -48,8 +48,8 @@ if ($person) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>사내 메신저</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
-<link rel="stylesheet" href="assets/messenger.css?v=3">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=85">
+<link rel="stylesheet" href="assets/messenger.css?v=85">
 </head>
 <body class="gw-body">
 <?php smw_render_shell_header('messenger'); ?>
@@ -72,7 +72,7 @@ if ($person) {
     </aside>
     <section aria-label="1대1 대화">
     <?php if ($person): ?>
-        <header><a href="messenger.php" aria-label="직원 목록으로 돌아가기">← 목록</a><strong><?= smw_h($person['nickname']) ?> <?= smw_h($person['position']) ?></strong> @<?= smw_h($person['username']) ?></header>
+        <header><a href="messenger.php" aria-label="직원 목록으로 돌아가기">← 목록</a><span><strong><?= smw_h($person['nickname']) ?> <?= smw_h($person['position']) ?></strong> @<?= smw_h($person['username']) ?></span><button type="button" id="msgFind" aria-haspopup="dialog">대화 검색</button></header>
         <div id="thread" tabindex="0" aria-label="메시지 내역">
             <button id="older" hidden>이전 메시지 보기</button>
             <p id="welcome" hidden>첫 메시지를 보내 보세요.</p>
@@ -91,13 +91,33 @@ if ($person) {
             <button type="submit">전송</button>
             <small id="composeHelp"><?= $filesReady ? '사진·문서 1개, 최대 2MB · 큰 파일은 OneDrive 링크로 공유하세요.' : '현재 파일 첨부가 제한됩니다. OneDrive 링크를 이용하세요.' ?> <span>Ctrl+Enter로 전송</span></small>
         </form>
+        <dialog id="msgArchive" aria-labelledby="msgTitle">
+            <div class="msg-title">
+                <h2 id="msgTitle"><?= smw_h($person['nickname']) ?>님과의 대화</h2>
+                <button type="button" id="msgClose">닫기</button>
+            </div>
+            <form id="msgQuery" role="search">
+                <select aria-label="검색 범위" name="kind">
+                    <option value="all">전체</option>
+                    <option value="links">링크</option>
+                    <?php if ($filesReady): ?><option value="files">첨부파일</option><?php endif; ?>
+                </select>
+                <input name="term" type="search" placeholder="<?= $filesReady ? '메시지 또는 파일명' : '메시지 검색' ?>" aria-label="대화 검색어" maxlength="100" autocomplete="off" autofocus>
+                <button type="submit">검색</button>
+            </form>
+            <p id="msgSummary" role="status"></p>
+            <div id="msgResults" tabindex="0" role="region" aria-label="검색 결과">
+                <div id="msgHits"></div>
+                <button type="button" id="msgMore" hidden>이전 결과 더 보기</button>
+            </div>
+        </dialog>
     <?php else: ?>
         <p class="msg-intro"><?= $peer ? '대화 상대를 찾을 수 없습니다.' : '직원을 선택해 1대1 대화를 시작하세요.' ?></p>
     <?php endif; ?>
     </section>
     <div id="status" role="alert"></div>
 </main>
-<script src="assets/messenger.js?v=3"></script>
+<script src="assets/messenger.js?v=85"></script>
 <?php endif; ?>
 </body>
 </html>

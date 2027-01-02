@@ -140,3 +140,17 @@
 .business-start :focus-visible {outline:3px solid var(--gw-blue);outline-offset:2px}
 .business-start [role=alert] {color:#a32222;padding:12px;background:#fff0f0}
 @media(max-width:760px){.business-start form{grid-template-columns:minmax(0,1fr)}.business-start section{padding:16px}.business-start input,.business-start select{font-size:16px!important}.business-start h1{font-size:21px}}
+
+#installation { grid-column:1/-1; padding:20px 24px; scroll-margin-top:110px }
+#installation .install-title { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px }
+#installation dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; border-block:1px solid var(--gw-line); padding-block:16px }
+#installation dt { font-size:13px; color:var(--gw-muted) }
+#installation dd { margin:2px 0 0; font-weight:600 }
+#installation p { margin-top:8px; font-size:14px }
+#installation [role=status] { color:#146340 }
+#installation .install-warning { color:#924108 }
+#installation ul { max-height:220px; overflow:auto; padding-left:20px; font-size:14px }
+@media (max-width:640px) {
+    #installation { padding:16px }
+    #installation dl { grid-template-columns:1fr; gap:12px }
+}

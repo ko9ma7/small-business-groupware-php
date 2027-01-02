@@ -2,9 +2,7 @@
 require_once __DIR__ . '/report_periods.php';
 require_once __DIR__ . '/security.php';
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+require_once __DIR__ . '/portal_session.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
     require __DIR__ . '/db_conn.php';

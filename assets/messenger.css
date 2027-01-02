@@ -93,3 +93,33 @@
     #composeHelp span { display:none }
     #messenger #compose button[type=submit] { min-width:50px; padding:10px }
 }
+
+#messenger section header, #msgArchive .msg-title { display:flex; align-items:center; gap:10px; justify-content:space-between }
+#messenger section header { padding:8px 16px }
+#messenger section header a, #messenger #msgFind, #messenger #msgClose { flex:none; margin:0; white-space:nowrap }
+#messenger section header span { flex:1; min-width:0 }
+#msgArchive { color:var(--gw-navy); width:min(640px,calc(100% - 24px)); padding:20px; max-width:none; border:0; border-radius:12px; overscroll-behavior:contain }
+#msgArchive[open] { display:flex; flex-direction:column; max-height:86dvh; min-height:min(450px,86dvh) }
+#msgArchive::backdrop { background:rgb(15 30 52 / 48%) }
+#msgArchive h2 { font-size:18px; margin:0; overflow-wrap:anywhere }
+#msgQuery { display:flex; gap:8px; margin-top:14px }
+#msgQuery :is(select,input) { border:1px solid #afc1d5; background:white; padding:8px; font:inherit; color:inherit; border-radius:6px; min-height:44px }
+#msgQuery input { flex:1; min-width:0; margin:0 }
+#messenger #msgQuery button { color:white; background:var(--gw-blue); border-radius:6px }
+#msgSummary { margin:14px 0 8px; font-size:13px; color:var(--gw-muted) }
+#msgResults { overflow-y:auto; overscroll-behavior:contain; border-top:1px solid var(--gw-line) }
+#msgHits article { display:flex; flex-direction:column-reverse; border-bottom:1px solid var(--gw-line); padding:12px 4px }
+#msgHits time { font-size:13px; color:var(--gw-muted) }
+#msgHits p { margin:4px 0 0; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere }
+#msgHits a { color:var(--gw-blue); text-decoration:underline }
+#msgHits img { display:block; margin:6px 0; max-width:100%; max-height:144px }
+#msgHits .msg-file { display:block; padding-block:6px }
+#messenger #msgMore { margin-top:12px }
+@media (max-width:520px) {
+    #messenger section header { padding:6px 10px; gap:4px }
+    #messenger #msgFind, #messenger #msgClose, #messenger #msgQuery button { padding:10px }
+    #msgArchive { padding:14px }
+    #msgQuery { flex-wrap:wrap; gap:6px }
+    #msgQuery input { flex-basis:100%; order:-1; font-size:16px }
+    #msgQuery select { flex:1 }
+}

@@ -251,3 +251,23 @@
 #entryError {color:#ac2530;font-weight:650}
 #fieldEditHint {color:#174e95;font-size:14px}
 #toast {position:fixed;top:16px;right:16px;max-width:calc(100% - 32px);padding:12px 18px;z-index:9999;color:white;background:var(--gw-navy);font-size:14px;font-weight:650;line-height:1.5;border-radius:6px;box-shadow:0 12px 30px #10283e26}
+
+/* The selection bar and search always operate on the rows currently shown. */
+.daily-record[hidden],.daily-records [hidden],.daily-form-tools>[hidden],#entryContext[hidden] { display:none!important }
+.recent-filter,#entryContext { display:flex; align-items:center; gap:8px; padding:12px 20px 0 }
+.recent-filter input { flex:1; min-width:0; width:100%; height:44px; padding:9px 12px; border:1px solid var(--gw-outline); border-radius:6px; color:var(--gw-text); background:white }
+.recent-filter button,#entryContext button,.daily-form-tools #editSeries { display:inline-flex; align-items:center; justify-content:center; min-height:44px; border:1px solid var(--gw-outline); border-radius:6px; padding:7px 11px; background:white; font-size:13px; line-height:1.35; font-weight:650; color:var(--gw-blue); white-space:nowrap }
+.recent-filter button:disabled { cursor:default; color:#607389; background:#f5f7fa }
+#entryContext { justify-content:space-between; color:#254564; font-size:13px; font-weight:600; padding:10px 20px; background:#edf5ff; border-bottom:1px solid #d3e1f4 }
+.daily-record .daily-file-count { color:var(--gw-blue); font-weight:600; margin-top:4px }
+#recentCount { font-variant-numeric:tabular-nums }
+#daily-entry,#daily-tasks { scroll-margin-top:8px }
+#taskForm #registrationPreview.text-red-700 { color:#ad2431 }
+#taskForm #registrationPreview { color:var(--gw-blue); font-weight:650 }
+#taskForm #submitBtn:disabled { cursor:wait; opacity:.65 }
+@media(max-width:720px) {
+    .recent-filter,#entryContext { padding-inline:14px }
+    .recent-filter input { font-size:16px }
+    #entryContext { align-items:flex-start }
+    .daily-form-tools #editSeries { padding-inline:6px }
+}

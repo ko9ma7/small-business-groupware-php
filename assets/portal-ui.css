@@ -71,7 +71,7 @@
     }
     .gw-body main .gw-tabs a:hover { color:var(--gw-blue); background:#f6f9fd }
     .gw-body main .gw-tabs a[aria-current] { background:white; color:var(--gw-blue); box-shadow:inset 0 -3px var(--gw-blue) }
-    .gw-body .dash-stats { grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)) }
+    .gw-body .dash-stats { grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr)) }
     .gw-body .dash-stats:not(:has(>*)),.gw-body .dash-column:not(:has(>*)) { display:none }
     .gw-body .dash-layout:not(:has(>.dash-column:last-child>*)) { grid-template-columns:minmax(0,1fr) }
     .gw-body .dash-heading p { margin:0 0 4px }

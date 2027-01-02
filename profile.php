@@ -1,6 +1,6 @@
 <?php
 // 파일명: /smw/profile.php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 error_reporting(0); ini_set('display_errors', 0);
 include 'db_conn.php';
 
@@ -51,7 +51,7 @@ $u_info = $conn->query("SELECT * FROM users WHERE id = $uid")->fetch_assoc();
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>내 정보 수정</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=85">
 <link rel="stylesheet" href="assets/legacy-pages.css?v=84">
 </head>
 <body class="gw-body">

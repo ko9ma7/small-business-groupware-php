@@ -1,6 +1,6 @@
 <?php
 // 파일명: /smw/task_json_manager.php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 error_reporting(0); ini_set('display_errors', 0);
 include 'db_conn.php';
 require_once 'smw_extensions.php';
@@ -96,7 +96,7 @@ if($is_admin == 1) {
     <meta charset="UTF-8"><title>업무 데이터 일괄 관리 (JSON)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=85">
     <link rel="stylesheet" href="assets/legacy-pages.css?v=84">
 </head>
 <body class="gw-body">

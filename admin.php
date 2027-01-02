@@ -1,6 +1,6 @@
 <?php
 // 파일명: /smw/admin.php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 date_default_timezone_set('Asia/Seoul');
 error_reporting(0); ini_set('display_errors', 0);
 include 'db_conn.php';
@@ -311,8 +311,8 @@ if ($section === 'accounts') {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title><?= $sections[$section] ?> · <?= smw_h($portal_identity['name']) ?></title>
-    <link rel="stylesheet" href="assets/groupware-shell.css?v=84">
-    <link rel="stylesheet" href="assets/admin-setup.css?v=84">
+    <link rel="stylesheet" href="assets/groupware-shell.css?v=85">
+    <link rel="stylesheet" href="assets/admin-setup.css?v=85">
     <script defer src="assets/admin-setup.js?v=84"></script>
 </head>
 <body class="gw-body">
@@ -328,6 +328,7 @@ if ($section === 'accounts') {
         <?php else: ?>
             <div class="adm-head-links">
                 <a class="adm-button" href="#modules">기능별 사용 설정</a>
+                <a class="adm-button" href="#installation">설치 상태</a>
                 <?php if (smw_module_shown('weekly')): ?><a class="adm-button" href="weekly_presentation.php">주간 회의 열기</a><?php endif; ?>
             </div>
         <?php endif; ?>
@@ -355,6 +356,7 @@ if ($section === 'accounts') {
                 ['erp.php?tab=access','ERP 권한과 마감','사업자별 사용 권한, 승인 정책과 마감일'],
             ],
             '결재와 포털 운영'=>[
+                ['admin.php?section=portal&verify=1#installation','설치 상태 점검','배포 파일·로그인 쿠키·첨부 폴더 확인'],
                 ['admin.php?section=portal#modules','기능별 사용 설정','메뉴 표시 '.count(array_keys($moduleModes,'on')).'개 · 숨김 '.count(array_keys($moduleModes,'hidden')).'개 · 사용 중지 '.count(array_keys($moduleModes,'off')).'개'],
                 ['organization_admin.php?tab=approvals','결재선 관리','등록된 결재선 '.$counts['templates'].'개'],
                 ['form_admin.php','결재 양식 편집','사용 중인 양식 '.$counts['forms'].'개'],
@@ -523,6 +525,7 @@ if ($section === 'accounts') {
                     <button type="submit" class="primary">기능 설정 저장</button>
                 </div>
             </form>
+            <?php require __DIR__.'/admin_installation.php'; ?>
         </div>
     <?php endif; ?>
 </main>

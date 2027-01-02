@@ -1,6 +1,6 @@
 <?php
 // 파일명: /smw/address_book.php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 include 'db_conn.php';
 if (!isset($_SESSION['uid'])) { header("Location: login.php"); exit; }
 require_once 'smw_extensions.php';
@@ -39,7 +39,7 @@ $users = $conn->query($query)->fetch_all(MYSQLI_ASSOC);
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>임직원 주소록</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=85">
 <link rel="stylesheet" href="assets/directory.css">
 </head>
 <body class="gw-body min-h-screen pb-10">

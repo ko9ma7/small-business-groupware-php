@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 ini_set('display_errors','0');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: private, no-store');
@@ -15,8 +15,8 @@ function comment_response(int $code, string $message='', array $data=[]): never
 
 $user=smw_current_user($conn);
 if (!$user) comment_response(403,'다시 로그인하세요.');
-if ($_SERVER['REQUEST_METHOD']!=='POST' || !is_string($_POST['smw_csrf']??null) ||
-    !hash_equals(smw_csrf_token(),$_POST['smw_csrf'])) comment_response(419,'요청이 만료되었습니다.');
+if ($_SERVER['REQUEST_METHOD']!=='POST') comment_response(405,'지원하지 않는 요청입니다.');
+smw_verify_csrf();
 $uid=(int)$user['id'];
 $scope=smw_report_scope($user);
 $action=$_POST['action']??'';

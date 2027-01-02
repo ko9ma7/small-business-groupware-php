@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 ini_set('display_errors','0');
 date_default_timezone_set('Asia/Seoul');
 header('Cache-Control: private, no-store');
@@ -62,10 +62,10 @@ $payload=['people'=>$people,'periods'=>$periodInfo,'date'=>$date,'meeting'=>$mee
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>주간 회의 · <?= smw_h($meeting) ?></title>
-<link rel="stylesheet" href="assets/groupware-shell.css?v=84">
-<link rel="stylesheet" href="assets/weekly.css?v=83">
+<link rel="stylesheet" href="assets/groupware-shell.css?v=85">
+<link rel="stylesheet" href="assets/weekly.css?v=85">
 <link rel="stylesheet" href="assets/weekly-comments.css?v=82">
-<script defer src="assets/weekly.js?v=83"></script>
+<script defer src="assets/weekly.js?v=85"></script>
 <script defer src="assets/weekly-comments.js?v=82"></script>
 </head>
 <body class="gw-body">
@@ -114,7 +114,12 @@ $payload=['people'=>$people,'periods'=>$periodInfo,'date'=>$date,'meeting'=>$mee
         <aside class="wp-agenda" aria-label="발표 순서">
             <h2>보고 순서 <span><?= count($people) ?>명</span></h2>
             <div id="wpList"></div>
-            <div class="wp-help">← →　페이지 이동<br>F　발표 시작·종료</div>
+            <div class="wp-help">
+                <span><kbd>←</kbd> <kbd>→</kbd> 페이지 이동</span>
+                <span><kbd>1</kbd> <kbd>2</kbd> 실적 · 계획</span>
+                <span><kbd>−</kbd> <kbd>+</kbd> 글자 크기</span>
+                <span><kbd>F</kbd> 발표 시작 · 종료</span>
+            </div>
         </aside>
         <section class="wp-view" aria-label="주간 업무 보고">
             <div id="wpStage" tabindex="-1"></div>
@@ -126,12 +131,15 @@ $payload=['people'=>$people,'periods'=>$periodInfo,'date'=>$date,'meeting'=>$mee
                     <button id="wpNext" aria-label="다음 슬라이드" title="다음 (→)">›</button>
                 </div>
                 <div class="wp-display">
-                    <select id="wpDensity" aria-label="표시 크기" title="한 화면에 보여 줄 업무량">
+                    <button id="wpSmaller" aria-label="글자 작게" title="글자 작게 (−)">−</button>
+                    <select id="wpDensity" aria-label="표시 크기" title="글자 크기와 한 화면에 표시할 업무량 (0으로 자동 맞춤)">
+                        <option value="auto">화면 맞춤</option>
                         <option value="compact">모아 보기</option>
                         <option value="large">큰 글씨</option>
                     </select>
+                    <button id="wpLarger" aria-label="글자 크게" title="글자 크게 (+)">+</button>
+                    <button id="wpOutline" title="목차 (M)" aria-haspopup="dialog">목차</button>
                     <button id="wpEnd" hidden>발표 종료</button>
-                    <button id="wpOutline" aria-haspopup="dialog">목차</button>
                 </div>
             </footer>
         </section>

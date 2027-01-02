@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 header('Cache-Control: private, no-store');
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/security.php';
@@ -26,7 +26,7 @@ session_write_close();
 $peer = filter_input(INPUT_POST, 'peer', FILTER_VALIDATE_INT);
 $action = $_POST['action'] ?? '';
 if (!$download && ($peer === false || $peer === null || $peer < 0 || $peer === $uid ||
-    !in_array($action, ['sync', 'send', 'older'], true) || (!$peer && $action !== 'sync'))) {
+    !in_array($action, ['sync', 'send', 'older', 'search'], true) || (!$peer && $action !== 'sync'))) {
     messenger_reply(['error' => '대화 상대를 확인해 주세요.'], 400);
 }
 
@@ -100,7 +100,7 @@ try {
     $more = false;
     if ($peer) {
         $seen = $_POST['seen'] ?? '';
-        if (is_string($seen) && preg_match('/^[1-9][0-9]{0,18}(,[1-9][0-9]{0,18}){0,99}$/D', $seen)) {
+        if ($action !== 'search' && is_string($seen) && preg_match('/^[1-9][0-9]{0,18}(,[1-9][0-9]{0,18}){0,99}$/D', $seen)) {
             $conn->query("UPDATE direct_messages SET read_at=NOW()
                 WHERE recipient_id=$uid AND sender_id=$peer AND read_at IS NULL AND id IN ($seen)");
         }
@@ -109,16 +109,41 @@ try {
         if ($cursor === false || $cursor < 0 || ($older && !$cursor)) {
             messenger_reply(['error' => '대화 위치를 확인해 주세요.'], 400);
         }
-        $ascending = $cursor && !$older;
-        $condition = !$cursor ? '' : ($older ? "AND id < $cursor" : "AND id > $cursor");
+        $search = $action === 'search';
+        $ascending = $cursor && !$older && !$search;
+        $condition = !$cursor ? '' : ($ascending ? "AND m.id > $cursor" : "AND m.id < $cursor");
         $direction = $ascending ? 'ASC' : 'DESC';
-        $rows = $conn->query("SELECT id, sender_id=$uid AS mine, body, sent_at, read_at
-            FROM direct_messages WHERE ((sender_id=$uid AND recipient_id=$peer)
-                OR (sender_id=$peer AND recipient_id=$uid)) $condition
-            ORDER BY id $direction LIMIT 51")->fetch_all(MYSQLI_ASSOC);
-        $more = count($rows) > 50;
+        $limit = $search ? 30 : 50;
+        $join = '';
+        $term = '';
+        if ($search) {
+            $kind = $_POST['kind'] ?? 'all';
+            $term = $_POST['term'] ?? '';
+            $withFiles = !empty($_POST['files']);
+            if (!is_string($term) || mb_strlen($term, 'UTF-8') > 100 ||
+                !in_array($kind, ['all','links','files'], true) || ($kind === 'files' && !$withFiles)) {
+                messenger_reply(['error'=>'검색 조건을 확인해 주세요.'], 400);
+            }
+            if ($withFiles) $join = 'LEFT JOIN direct_message_files f ON f.message_id=m.id';
+            if ($kind === 'links') $condition .= " AND (LOWER(m.body) LIKE '%https://%' OR LOWER(m.body) LIKE '%http://%')";
+            if ($kind === 'files') $condition .= ' AND f.message_id IS NOT NULL';
+            if ($term !== '') {
+                $condition .= $withFiles ? ' AND (LOCATE(?,m.body)>0 OR LOCATE(?,f.filename)>0)' : ' AND LOCATE(?,m.body)>0';
+            }
+        }
+        $stmt = $conn->prepare("SELECT m.id, m.sender_id=$uid AS mine, m.body, m.sent_at, m.read_at
+            FROM direct_messages m $join WHERE ((m.sender_id=$uid AND m.recipient_id=$peer)
+                OR (m.sender_id=$peer AND m.recipient_id=$uid)) $condition
+            ORDER BY m.id $direction LIMIT ".($limit + 1));
+        if ($term !== '') {
+            if ($withFiles) $stmt->bind_param('ss', $term, $term);
+            else $stmt->bind_param('s', $term);
+        }
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $more = count($rows) > $limit;
         if ($more) array_pop($rows);
-        if (!$ascending) $rows = array_reverse($rows);
+        if (!$ascending && !$search) $rows = array_reverse($rows);
         if ($rows && !empty($_POST['files'])) {
             // Fetch metadata only for the already-authorized page, never poll binary content.
             $ids = implode(',', array_map('intval', array_column($rows, 'id')));
@@ -127,6 +152,8 @@ try {
             foreach ($rows as $i => $row) $rows[$i]['file'] = $metadata[$row['id']] ?? null;
         }
     }
+
+    if ($action === 'search') messenger_reply(['messages'=>$rows,'more'=>$more]);
 
     $unread = [];
     $counts = $conn->query("SELECT m.sender_id, COUNT(*) AS n FROM direct_messages m

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 header('Content-Type: application/json; charset=utf-8');
 require_once 'db_conn.php';
 require_once 'smw_extensions.php';

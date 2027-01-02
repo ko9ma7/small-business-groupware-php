@@ -27,14 +27,15 @@ def preview_page(name, text):
         text = text.replace('DELETE FROM $table WHERE', 'DELETE FROM smwtest6_$table WHERE')
     if sql_table.search(text) or re.search(r'\b(?:FROM|INTO|UPDATE|JOIN|TABLE)\s+\$', text):
         raise ValueError('Unresolved table in ' + name)
-    text = text.replace("session_start();", "require_once __DIR__ . '/preview_gate.php';")
+    if name == 'portal_session':
+        return "<?php require_once __DIR__ . '/preview_gate.php';\n"
     text = text.replace("db_conn.php", "preview_database.php")
     if name == 'daily':
         text = text.replace("'smw_daily_entry_", "location.pathname + ':smw_daily_entry_")
     if name == 'groupware_shell':
         text = text.replace('<strong><?= smw_h($identity', '<strong>테스트 · <?= smw_h($identity')
     if name == 'login':
-        text = text.replace('<title>', '<title>테스트 · ', 1)
+        text = text.replace('<title>', '<title>테스트 · ')
         end = text.index('>', text.index('<body')) + 1
         text = text[:end] + '<p style="position:absolute;top:0;color:#92400e;font-weight:700">테스트 사본 · 복제 당시 계정으로 로그인</p>' + text[end:]
     return text

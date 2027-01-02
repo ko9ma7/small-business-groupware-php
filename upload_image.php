@@ -1,6 +1,6 @@
 <?php
 // 파일명: /smw/upload_image.php
-session_start();
+require_once __DIR__ . '/portal_session.php';
 error_reporting(0);
 ini_set('display_errors', 0);
 header('Content-Type: application/json; charset=utf-8');

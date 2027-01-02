@@ -30,27 +30,45 @@
     const tasks=new Map();
     const links=new Map();
     const pref='weekly-density:'+location.pathname;
-    try { if (localStorage.getItem(pref)==='large') density.value='large'; } catch {}
+    const sizes=['compact','auto','large'];
+    const counts={};
+    for (const key of sections) {
+        counts[key]=people.reduce((n,p)=>n+p[key].length,0);
+    }
+    try {
+        const saved=localStorage.getItem(pref);
+        if (sizes.includes(saved)) density.value=saved;
+    } catch {}
     function sheet(key) {
         const page=node('section','wp-sheet '+key);
         const head=node('header','wp-top');
         const title=node('h2','',periods[key].title);
-        title.append(node('span','',periods[key].range));
+        title.append(node('span','',periods[key].range),node('small','wp-total',counts[key]+'건'));
         const label=node('div');
         label.append(node('b','','주간 업무 보고'),meeting);
         head.append(title,label);
+        const other=key==='actual'?'plan':'actual';
+        if (counts[other]) {
+            const target=node('button','wp-switch',key==='actual' ? periods.plan.title+' →' : '← '+periods.actual.title);
+            target.type='button';
+            target.title=periods[other].title+' 첫 장으로 이동 ('+(key==='actual'?'2':'1')+')';
+            target.onclick=()=>toPeriod(other);
+            head.append(target);
+        }
         page.append(head);
         return page;
+    }
+    function personName(index) {
+        const person=people[index];
+        const name=node('h3','',person.name);
+        if (person.position) name.append(node('span','',person.position));
+        return name;
     }
     function task(item,index,newSpeaker,continued) {
         const el=node('section','wp-task');
         el.dataset.person=index;
-        const person=people[index];
-        if (newSpeaker) {
-            const name=node('h3','',person.name);
-            name.append(node('span','',person.position));
-            el.append(name);
-        }
+        const byline=node('div','wp-byline');
+        if (newSpeaker) byline.append(personName(index));
         const heading=node('div','wp-topic');
         const title=[item.category==='일반업무'?'':item.category,item.project].filter(Boolean).join(' · ');
         const action=node('button');
@@ -59,27 +77,92 @@
         action.dataset.title=item.summary || title;
         action.append('코멘트 ',node('b','',item.comments));
         heading.append(node('span','',(title||'일반 업무')+(continued?' · 계속':'')),node('small','',item.date),action);
-        el.append(heading);
+        byline.append(heading);
+        el.append(byline);
         return el;
     }
+    // Rebalance only the last page of a period. Keep the same DOM entries,
+    // in reading order, and repeat a person's name at the top of each column.
+    function finishPage(panes,columns,screen) {
+        const used=col=>col.childElementCount ?
+            col.lastElementChild.getBoundingClientRect().bottom-col.getBoundingClientRect().top : 0;
+        function syncNames(col) {
+            let previous;
+            for (const part of col.children) {
+                const index=part.dataset.person;
+                const head=part.querySelector('h3');
+                if (index===previous) head?.remove();
+                else if (!head) part.firstElementChild.prepend(personName(index));
+                previous=index;
+            }
+        }
+        const total=panes.querySelectorAll('.wp-task').length;
+        const left=panes.firstElementChild;
+        if (panes.childElementCount===1 && columns>1 && (total>=4 ||
+            left.firstElementChild.dataset.person!==left.lastElementChild.dataset.person)) {
+            panes.append(node('div','wp-rows wp-edge'));
+        }
+        for (let i=1;i<panes.childElementCount;i++) {
+            const from=panes.children[i-1], to=panes.children[i];
+            while (from.childElementCount>1) {
+                const gap=used(from)-used(to);
+                if (gap<=0) break;
+                const part=from.lastElementChild;
+                to.prepend(part);
+                syncNames(to);
+                if (to.scrollHeight>to.clientHeight+1 || Math.abs(used(from)-used(to))>=gap) {
+                    from.append(part);
+                    syncNames(from);
+                    syncNames(to);
+                    break;
+                }
+            }
+        }
+        if (!panes.lastElementChild.childElementCount) panes.lastElementChild.remove();
+        panes.style.setProperty('--wp-columns',panes.childElementCount);
+        panes.lastElementChild.classList.add('wp-edge');
+        if (!screen || density.value==='compact') return;
+
+        // Increase type only when the complete page still fits. Never enlarge
+        // dense pages at the expense of another page or shrink below the base.
+        const rows=[...panes.children];
+        const fits=()=>rows.every(r=>r.scrollHeight<=r.clientHeight+1 && r.scrollWidth<=r.clientWidth+1);
+        if (total===1 && used(left)<left.clientHeight*.6) {
+            panes.classList.add('wp-focus');
+            if (!fits()) panes.classList.remove('wp-focus');
+        }
+        if (rows.some(r=>used(r)>r.clientHeight*.88)) return;
+        let low=100, high=panes.clientWidth<620 ? 118 : total<3 ? 152 : 128;
+        while (high-low>2) {
+            const candidate=Math.round((low+high)/2);
+            panes.style.setProperty('--wp-grow',candidate/100);
+            if (fits()) low=candidate;
+            else high=candidate-1;
+        }
+        panes.style.setProperty('--wp-grow',low/100);
+    }
+
     // Fill a period in reading order, including short reports from the next person.
     // Measure in the destination so the screen, printout and JPEGs use the same rules.
     function deck(host) {
         const result=[];
         for (const key of sections) {
             let slide, rows, part;
-            const columns=host.clientWidth>=850 ? 2 : 1;
+            const wide=host.clientWidth>=1450 && density.value==='compact' && counts[key]>=9;
+            const columns=wide ? 3 : host.clientWidth>=800 ? 2 : 1;
             function nextColumn() {
                 if (!slide || slide.body.children.length===columns) {
                     slide?.page.remove();
                     const page=sheet(key);
                     const body=node('div','wp-panes');
+                    body.style.setProperty('--wp-columns',columns);
                     page.append(body);
                     host.append(page);
                     slide={page,body,key,people:[]};
                     result.push(slide);
                 }
                 rows=node('div','wp-rows');
+                if (slide.body.childElementCount+1===columns) rows.classList.add('wp-edge');
                 slide.body.append(rows);
             }
             const fits=()=>rows.scrollHeight<=rows.clientHeight+1;
@@ -101,7 +184,13 @@
                     begin();
                     part.append(...lines);
                     if (fits()) continue;
-                    if (rows.children.length>1) {
+                    // Use the remaining space for a long item if its heading and the
+                    // beginning of its body fit together. Move short items intact.
+                    const bottom=rows.getBoundingClientRect().bottom;
+                    const split=part.offsetHeight>rows.clientHeight*.55 &&
+                        bottom-part.getBoundingClientRect().top>rows.clientHeight*.38 &&
+                        bottom-(lines[1]||lines[0]).getBoundingClientRect().top>=1.6*parseFloat(getComputedStyle(rows).fontSize);
+                    if (rows.children.length>1 && !split) {
                         part.remove();
                         nextColumn();
                         begin();
@@ -112,7 +201,7 @@
                     for (let line of lines) {
                         part.append(line);
                         while (!fits()) {
-                            const chars=Array.from(line.firstChild.textContent);
+                            const chars=Array.from(line.firstChild?.textContent ?? '');
                             const stamp=line.querySelector('time');
                             stamp?.remove();
                             let low=0, high=chars.length-1;
@@ -151,32 +240,11 @@
                             part.append(rest);
                             line=rest;
                         }
-                        offset+=Array.from(line.firstChild.textContent).length;
+                        offset+=Array.from(line.firstChild?.textContent ?? '').length;
                     }
                 }
             }
-            // On the last page, balance complete speaker groups without splitting a report.
-            if (slide && columns===2) {
-                const left=slide.body.firstElementChild;
-                const right=slide.body.lastElementChild===left ? node('div','wp-rows') : slide.body.lastElementChild;
-                if (!right.isConnected) slide.body.append(right);
-                const height=col=>col.childElementCount ?
-                    col.lastElementChild.getBoundingClientRect().bottom-col.getBoundingClientRect().top : 0;
-                while (left.childElementCount>1) {
-                    const person=left.lastElementChild.dataset.person;
-                    if (right.firstElementChild?.dataset.person===person) break;
-                    const group=Array.from(left.children).filter(t=>t.dataset.person===person);
-                    if (group.length===left.childElementCount) break;
-                    const gap=height(left)-height(right);
-                    if (gap<=0) break;
-                    right.prepend(...group);
-                    if (right.scrollHeight>right.clientHeight+1 || Math.abs(height(left)-height(right))>=gap) {
-                        left.append(...group);
-                        break;
-                    }
-                }
-                if (!right.childElementCount) right.remove();
-            }
+            if (slide) finishPage(slide.body,columns,host===stage);
             slide?.page.remove();
             // Photos follow their own period and never interrupt the text of a report.
             for (const [index,person] of people.entries()) {
@@ -196,7 +264,6 @@
         }
         for (const slide of result) {
             if (slide.photo) continue;
-            if (slide.body.children.length===1) slide.body.classList.add('wp-single');
             const entries=slide.page.querySelectorAll('.wp-task');
             slide.people=[...new Set(Array.from(entries,el=>Number(el.dataset.person)))];
         }
@@ -228,6 +295,12 @@
         const focused=document.activeElement;
         show(at+n);
         if (focused?.disabled) stage.focus({preventScroll:true});
+    }
+    function toPeriod(key) {
+        const next=pages.findIndex(p=>p.key===key);
+        if (next<0) return;
+        show(next);
+        stage.focus({preventScroll:true});
     }
     function jump(key,index) {
         const page=pages.findIndex(p=>p.key===key && p.people.includes(index));
@@ -280,8 +353,12 @@
         if (!stage.clientWidth || !stage.clientHeight || dimensions===size) return;
         size=dimensions;
         byId('week').classList.toggle('wp-large',density.value==='large');
+        byId('week').classList.toggle('wp-compact',density.value==='compact');
+        byId('wpSmaller').disabled=density.value==='compact';
+        byId('wpLarger').disabled=density.value==='large';
         const active=pages[at];
-        const first=active?.page.querySelector('.wp-task');
+        const selected=speaker.value.split(':')[1];
+        const first=active?.page.querySelector('.wp-task[data-person="'+selected+'"]') || active?.page.querySelector('.wp-task');
         const ids=first?.querySelector('[data-week-comment]').dataset.weekComment;
         stage.replaceChildren();
         pages=deck(stage);
@@ -289,12 +366,23 @@
         if (active?.photo) same=pages.findIndex(p=>p.photo===active.photo);
         else if (ids) {
             pages.forEach((p,n)=>{
-                const found=p.page.querySelector('[data-week-comment="'+ids+'"]');
-                if (found && +found.closest('.wp-task').dataset.offset<=+first.dataset.offset) same=n;
+                if (p.key!==active.key) return;
+                for (const found of p.page.querySelectorAll('[data-week-comment="'+ids+'"]')) {
+                    if (+found.closest('.wp-task').dataset.offset<=+first.dataset.offset) same=n;
+                }
             });
         }
-        show(same);
+        show(same,first ? Number(first.dataset.person) : null);
     }
+    function scale(step) {
+        const index=sizes.indexOf(density.value);
+        const next=step===0 ? 'auto' : sizes[index+step];
+        if (!next || next===density.value) return;
+        density.value=next;
+        density.onchange();
+    }
+    byId('wpSmaller').onclick=()=>scale(-1);
+    byId('wpLarger').onclick=()=>scale(1);
     density.onchange=()=>{
         try { localStorage.setItem(pref,density.value); } catch {}
         render();
@@ -304,7 +392,6 @@
         live=value;
         document.body.classList.toggle('wp-live',value);
         end.hidden=!value;
-        outline.hidden=value;
         window.scrollTo(0,0);
         render();
         (live ? stage : start).focus({preventScroll:true});
@@ -343,6 +430,11 @@
         if (['Enter',' '].includes(key) && event.target.closest('button,a,summary')) return;
         if (['ArrowRight','ArrowDown','PageDown',' ','Enter','n','N'].includes(key)) move(1);
         else if (['ArrowLeft','ArrowUp','PageUp','Backspace','p','P'].includes(key)) move(-1);
+        else if (key==='1' || key==='2') toPeriod(key==='1' ? 'actual' : 'plan');
+        else if (key==='+' || key==='=') scale(1);
+        else if (key==='-') scale(-1);
+        else if (key==='0') scale(0);
+        else if (key.toLowerCase()==='m') outline.click();
         else if (key==='Home') show(0);
         else if (key==='End') show(pages.length-1);
         else if (key.toLowerCase()==='f') live?leave():enter();
